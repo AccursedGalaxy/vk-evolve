@@ -11,11 +11,11 @@
 
 ## Changes Summary
 1. **`ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp`** (non-MMQ scalar path):
-   - Hoist `Q` loads into `Q_reg` registers across the `K`/`V` loop.
-   - Pre-scale `Q_reg` and mask/bias/sinks by `log2(e)` and use hardware `exp2()`.
-   - Prefetch `Vf` and use `fma()` in the `O` accumulation loop.
+   - Hoist `Q` loads into `Q_reg` registers across the `K`/`V` loop (gated on upstream `Q_IN_REGS` flag so untested non-AMD scalar GPUs incur zero extra VGPR pressure).
+   - Pre-scale `Q_reg` and mask/bias/sinks by `log2(e)` and use hardware `exp2()` when `!LOGIT_SOFTCAP`.
+   - Prefetch `Vf` and use `fma()` in the `O` accumulation loop (gated on `Q_IN_REGS`).
 2. **`ggml/src/ggml-vulkan/ggml-vulkan.cpp`** (`get_fa_tuning_params_scalar`):
-   - For discrete AMD RDNA (non-GCN, `!uma`, `subgroup_size_control`, `n_rows >= 64`, `hsk == hsv` in `{64, 128}`, `F16` or `Q8_0` KV): use `subgroup_size=32`, `row_split=2`, `workgroup_size=64`, `block_rows=16`, `block_cols=32`, `d_split=hsk/16`, `shmem_staging=0`, `limit_occupancy_shmem=0`.
+   - For discrete AMD RDNA (non-GCN, `!uma`, `subgroup_size_control`, `subgroup_min_size <= 32`, `n_rows >= 64`, `hsk == hsv` in `{64, 128}`, `F16` or `Q8_0` KV): use `subgroup_size=32`, `row_split=2`, `workgroup_size=64`, `block_rows=16`, `block_cols=32`, `d_split=hsk/16`, `shmem_staging=0`, `limit_occupancy_shmem=0`, `q_in_regs=true`.
 
 ## Standalone `fa_bench` (`hsk=128` Sweep, `128x16x1024x1024`, FP64 CPU Ref, `validation=on`)
 All passing configs had `val_errors=0`, `non_finite=0`, `max_abs_err <= 1.65e-4`.
@@ -47,8 +47,31 @@ All passing configs had `val_errors=0`, `non_finite=0`, `max_abs_err <= 1.65e-4`
 | `hsk=64,  nh=8, nr=4, kv=4096, nb=1, f16` (decode) | 14.59 | 2.30 | **12.90** | **2.60** | **1.13x** |
 | `hsk=128, nh=8, nr=4, kv=4096, nb=1, f16` (decode) | 17.76 | 3.78 | **17.19** | **3.90** | **1.03x** |
 
+## End-to-End `llama-bench` Results (`Qwen2.5-3B-Instruct Q4_K_M`, `Vulkan0`, `-fa 1`, `-r 3 --delay 1`)
+
+Model: `qwen2.5-3b-instruct-q4_k_m.gguf` (1.95 GiB, 3.40 B params, 36 layers, GQA 16Q/2KV, `hsk=hsv=128`).
+
+| KV Cache | Test | Stock (t/s) | Patched (t/s) | Gain |
+|---|---|---:|---:|---:|
+| `f16` / `f16` | `pp2048` | 3189.68 ± 4.09 | **3430.40 ± 9.64** | **+7.5%** |
+| `f16` / `f16` | `pp4096` | 2889.45 ± 6.29 | **3219.96 ± 3.69** | **+11.4%** |
+| `f16` / `f16` | `pp8192` | 2423.04 ± 6.26 | **2864.19 ± 0.44** | **+18.2%** |
+| `f16` / `f16` | `tg128` | 90.14 ± 0.22 | **90.79 ± 0.08** | **+0.7%** |
+| `q8_0` / `q8_0` | `pp2048` | 3160.48 ± 3.31 | **3351.68 ± 28.44** | **+6.0%** |
+| `q8_0` / `q8_0` | `pp4096` | 2825.26 ± 7.14 | **3159.26 ± 11.73** | **+11.8%** |
+| `q8_0` / `q8_0` | `pp8192` | 2375.54 ± 13.80 | **2828.17 ± 10.41** | **+19.1%** |
+| `q8_0` / `q8_0` | `tg128` | 88.15 ± 0.52 | **88.04 ± 0.63** | **-0.1%** |
+
 ## Exact Reproduction Commands
 ```bash
+# End-to-end llama-bench (F16 and Q8_0 KV)
+./benchmarks/safe_gpu_run.sh --timeout 90 --cooldown 3 -- \
+  ./build/llama.cpp/build/bin/llama-bench -m build/models/qwen2.5-3b-instruct-q4_k_m.gguf \
+  -fa 1 -ctk f16 -ctv f16 -p 2048,4096,8192 -n 128 -r 3 --delay 1
+./benchmarks/safe_gpu_run.sh --timeout 90 --cooldown 3 -- \
+  ./build/llama.cpp/build/bin/llama-bench -m build/models/qwen2.5-3b-instruct-q4_k_m.gguf \
+  -fa 1 -ctk q8_0 -ctv q8_0 -p 2048,4096,8192 -n 128 -r 3 --delay 1
+
 # F16 prefill + decode
 ./benchmarks/safe_gpu_run.sh --timeout 30 --cooldown 3 -- \
   ./build/llama.cpp/build/bin/test-backend-ops perf -b Vulkan0 -o FLASH_ATTN_EXT \

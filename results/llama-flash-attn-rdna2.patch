@@ -1,8 +1,8 @@
 diff --git i/ggml/src/ggml-vulkan/ggml-vulkan.cpp w/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index c5cf921..71745fe 100644
+index c5cf921..e640f93 100644
 --- i/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ w/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -1352,6 +1352,25 @@ static vk_fa_tuning_params get_fa_tuning_params_scalar(const vk_device& device,
+@@ -1352,6 +1352,26 @@ static vk_fa_tuning_params get_fa_tuning_params_scalar(const vk_device& device,
          }
      }
  
@@ -22,6 +22,7 @@ index c5cf921..71745fe 100644
 +        result.d_split = hsk / 16;
 +        result.shmem_staging = 0;
 +        result.limit_occupancy_shmem = 0;
++        result.q_in_regs = true;
 +        return result;
 +    }
 +
@@ -29,7 +30,7 @@ index c5cf921..71745fe 100644
  }
  
 diff --git i/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp w/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
-index 3422a96..d4856a4 100644
+index 3422a96..91badb8 100644
 --- i/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
 +++ w/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
 @@ -34,6 +34,16 @@ const uint32_t cols_per_iter = WorkGroupSize / D_split / row_split;
@@ -37,8 +38,8 @@ index 3422a96..d4856a4 100644
  const uint32_t num_subgroups = SubGroupSize == 0 ? 0 : WorkGroupSize / SubGroupSize;
  const uint32_t mask_iters = (Bc * Br + WorkGroupSize - 1) / WorkGroupSize;
 +#ifndef MMQ
-+const bool Q_REG_CACHE = (HSK_per_thread / 4 <= 4) && (rows_per_thread <= 8);
-+const bool V_PREFETCH = (HSV_per_thread / 4 <= 4);
++const bool Q_REG_CACHE = Q_IN_REGS;
++const bool V_PREFETCH = Q_IN_REGS;
 +const bool USE_EXP2 = !LOGIT_SOFTCAP;
 +#else
 +const bool Q_REG_CACHE = false;

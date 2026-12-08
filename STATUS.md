@@ -1,6 +1,6 @@
 # STATUS — `vk-evolve`
 
-- **state:** lab / Phase 2 complete (`flash_attn` 2.21x standalone, 1.83x end-to-end in `whisper.cpp`)
+- **state:** lab / Option A verified (`llama.cpp` `FLASH_ATTN_EXT` 1.76x–2.20x faster on RDNA 2 for `hsk=64/128` F16 & Q8_0 prefill, 345/345 large-batch tests passing)
 - **summary:** Evolutionary compute-shader tuner for `ggml-vulkan` on consumer GPUs (starting with AMD RDNA 2 / `gfx1030`), targeting `whisper.cpp` first and `llama.cpp` second.
-- **next:** Push & squash-merge PR #3 (`perf/phase2-flash-attn`), then either upstream the `flash_attn.comp` + RDNA 2 tuning PR to `ggml-org/llama.cpp` or start `llama.cpp` RDNA 2 non-CoopMat `flash_attn` (`hsk=128`) / `mul_mm` (`Q4_K`/`IQ4`) optimization.
+- **next:** Commit & merge `perf/llama-flash-attn-rdna2` (safe GPU runner + `llama.cpp` `hsk=64/128` patch & results), then either open the upstream PR to `ggml-org/llama.cpp` or pivot to Option B (Whisper `ADD` + `MUL_MAT_VEC` decoder) / Option C (`vk-evolve` CLI tuner).
 - **hooks:** none

@@ -1,0 +1,25 @@
+# Python / tooling
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build & shader artifacts
+build/
+*.spv
+*.o
+*.so
+*.a
+
+# Models & audio/test fixtures (keep repo light)
+models/
+*.bin
+*.gguf
+*.wav
+*.mp3
+
+# Evolution runs & scratch logs
+runs/
+*.log
+.DS_Store
+.handoff.md

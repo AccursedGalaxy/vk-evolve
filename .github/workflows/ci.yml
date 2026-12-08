@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  commit-hygiene:
+    name: Commit & Attribution Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate commit messages
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+            COMMITS="$(git rev-list "${BASE}..${HEAD}")"
+          else
+            COMMITS="HEAD"
+          fi
+
+          tmpfile="$(mktemp)"
+          trap 'rm -f "$tmpfile"' EXIT
+
+          for sha in $COMMITS; do
+            git log -1 --pretty=%B "$sha" > "$tmpfile"
+            echo "Checking commit $sha..."
+            bash .githooks/commit-msg "$tmpfile"
+          done
+
+  repo-hygiene:
+    name: Repo Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for forbidden tracked artifacts
+        run: |
+          bad_files="$(git ls-files | grep -E '\.(bin|gguf|spv|wav|mp3|env)$' || true)"
+          if [ -n "$bad_files" ]; then
+            echo "ERROR: Forbidden binary/secret artifacts are tracked in git:" >&2
+            echo "$bad_files" >&2
+            exit 1
+          fi

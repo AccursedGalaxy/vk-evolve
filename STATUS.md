@@ -1,6 +1,6 @@
 # STATUS — `vk-evolve`
 
-- **state:** lab / Option A verified (`llama.cpp` `FLASH_ATTN_EXT` 1.76x–2.20x faster on RDNA 2 for `hsk=64/128` F16 & Q8_0 prefill, 345/345 large-batch tests passing)
+- **state:** lab / Option A end-to-end verified (`llama-bench` on Qwen2.5-3B Q4_K_M: +11.4–11.8% at `pp4096`, +18.2–19.1% at `pp8192` for F16 & Q8_0 KV; `FLASH_ATTN_EXT` 1.76x–2.20x; 345/345 tests passing; `Q_IN_REGS` guard tightened for upstream)
 - **summary:** Evolutionary compute-shader tuner for `ggml-vulkan` on consumer GPUs (starting with AMD RDNA 2 / `gfx1030`), targeting `whisper.cpp` first and `llama.cpp` second.
-- **next:** Commit & merge `perf/llama-flash-attn-rdna2` (safe GPU runner + `llama.cpp` `hsk=64/128` patch & results), then either open the upstream PR to `ggml-org/llama.cpp` or pivot to Option B (Whisper `ADD` + `MUL_MAT_VEC` decoder) / Option C (`vk-evolve` CLI tuner).
+- **next:** Commit the `llama-bench` results + `Q_IN_REGS` patch update, then submit the upstream PR to `ggml-org/llama.cpp` (with Robin's approval) or pivot to Option B Whisper decoder / Option C `vk-evolve` CLI tuner.
 - **hooks:** none

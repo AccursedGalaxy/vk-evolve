@@ -23,3 +23,5 @@ runs/
 *.log
 .DS_Store
 .handoff.md
+AGENTS.md
+CLAUDE.md

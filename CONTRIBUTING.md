@@ -38,6 +38,12 @@ Examples:
 - Pre-1.0 releases use `0.x.y` Semantic Versioning (`0.minor` for milestones or breaking harness changes, `0.minor.patch` for fixes and new benchmark results).
 - Tag releases with annotated tags (`git tag -a v0.1.0 -m "v0.1.0"`) and update `CHANGELOG.md`.
 
+## Code Discipline
+
+- Write only what is needed for the current phase. Avoid speculative abstractions, wrapper layers, or unused config knobs.
+- Keep comments brief and focused on non-obvious invariants or hardware behavior.
+- Every change must be verified locally with real builds, validation layers, and hardware runs.
+
 ## Shader & Benchmark Rules
 
 1. **Baseline first:** Never submit an optimization without a saved, reproducible stock baseline on the same GPU and driver.

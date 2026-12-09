@@ -35,7 +35,7 @@ External PRs that only add or update files under `results/leaderboard/` skip per
 
 ### AI usage disclosure
 
-If you used AI tools while preparing a PR, note it in the pull request description and state how you verified the changes locally (tests, validation layers, and hardware benchmarks). Keep commit messages focused on what changed and why.
+If you used AI tools while preparing a PR, note it in the pull request description and state how you verified the changes locally (tests, validation layers, and hardware benchmarks). Keep commit messages focused on what changed and why. If you enabled `.githooks` locally and need to include a tool trailer, set `SKIP_ATTRIBUTION_CHECK=1`.
 
 ## Versioning
 

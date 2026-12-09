@@ -7,6 +7,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HARNESS_DIR="$ROOT_DIR/harnesses/flash_attn"
 SHADER_INC="$ROOT_DIR/build/whisper.cpp/ggml/src/ggml-vulkan/vulkan-shaders"
+if [ ! -d "$SHADER_INC" ]; then
+  echo "ERROR: Shader include directory not found: $SHADER_INC" >&2
+  echo "Clone whisper.cpp into build/whisper.cpp first (git clone https://github.com/ggml-org/whisper.cpp build/whisper.cpp)." >&2
+  exit 1
+fi
 SHADER="${1:-$SHADER_INC/flash_attn.comp}"
 if [ $# -gt 0 ]; then shift; fi
 

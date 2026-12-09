@@ -32,35 +32,7 @@ enum Commands {
     },
 
     /// Profile a ggml-vulkan workload (or parse an existing GGML_VK_PERF_LOGGER=1 log)
-    Profile {
-        /// Parse an existing GGML_VK_PERF_LOGGER=1 log file instead of running a command
-        #[arg(long)]
-        log: Option<PathBuf>,
-
-        /// Workload label saved in exported leaderboard JSON (e.g. "whisper-large-v3-turbo-q5_0")
-        #[arg(long, default_value = "custom")]
-        workload: String,
-
-        /// Maximum op families / signatures to display
-        #[arg(long, default_value_t = 10)]
-        top: usize,
-
-        /// Export a leaderboard JSON file (ready for PR into results/leaderboard/)
-        #[arg(long)]
-        export: Option<PathBuf>,
-
-        /// Post-run cooldown in seconds (hardware safety)
-        #[arg(long, default_value_t = 2)]
-        cooldown: u64,
-
-        /// Output machine-readable JSON to stdout
-        #[arg(long)]
-        json: bool,
-
-        /// Command to run with GGML_VK_PERF_LOGGER=1 (pass after `--`)
-        #[arg(last = true)]
-        cmd: Vec<String>,
-    },
+    Profile(ProfileArgs),
 
     /// Compile, Vulkan-validate, CPU-verify, and benchmark a shader candidate
     Eval {
@@ -107,6 +79,41 @@ enum Commands {
         #[command(subcommand)]
         action: LeaderboardAction,
     },
+}
+
+#[derive(clap::Args)]
+struct ProfileArgs {
+    /// Parse an existing GGML_VK_PERF_LOGGER=1 log file instead of running a command
+    #[arg(long)]
+    log: Option<PathBuf>,
+
+    /// Workload label saved in exported leaderboard JSON (e.g. "whisper-large-v3-turbo-q5_0")
+    #[arg(long, default_value = "custom")]
+    workload: String,
+
+    /// Maximum op families / signatures to display
+    #[arg(long, default_value_t = 10)]
+    top: usize,
+
+    /// Export a leaderboard JSON file (ready for PR into results/leaderboard/)
+    #[arg(long)]
+    export: Option<PathBuf>,
+
+    /// Vulkan GPU index to attach to exported leaderboard JSON (from `vk-evolve doctor`)
+    #[arg(long)]
+    gpu: Option<usize>,
+
+    /// Post-run cooldown in seconds (hardware safety)
+    #[arg(long, default_value_t = 2)]
+    cooldown: u64,
+
+    /// Output machine-readable JSON to stdout
+    #[arg(long)]
+    json: bool,
+
+    /// Command to run with GGML_VK_PERF_LOGGER=1 (pass after `--`)
+    #[arg(last = true)]
+    cmd: Vec<String>,
 }
 
 #[derive(Subcommand)]
@@ -274,15 +281,17 @@ fn run_doctor(as_json: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn run_profile(
-    log: Option<PathBuf>,
-    workload: String,
-    top: usize,
-    export: Option<PathBuf>,
-    cooldown: u64,
-    as_json: bool,
-    cmd: Vec<String>,
-) -> ExitCode {
+fn run_profile(args: ProfileArgs) -> ExitCode {
+    let ProfileArgs {
+        log,
+        workload,
+        top,
+        export,
+        gpu,
+        cooldown,
+        json: as_json,
+        cmd,
+    } = args;
     let raw_log = if let Some(path) = log {
         match fs::read_to_string(&path) {
             Ok(s) => s,
@@ -332,13 +341,25 @@ fn run_profile(
 
     if let Some(export_path) = &export {
         let probe = vulkan::probe_vulkan();
+        let visible_env = std::env::var("GGML_VK_VISIBLE_DEVICES").ok();
+        let selected_gpu = match leaderboard::select_export_gpu(
+            &probe.devices,
+            gpu,
+            visible_env.as_deref(),
+        ) {
+            Ok(g) => g,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        };
         let entry = leaderboard::LeaderboardEntry {
             schema_version: leaderboard::SCHEMA_VERSION,
             os: std::env::consts::OS.to_string(),
             arch: std::env::consts::ARCH.to_string(),
             workload: workload.clone(),
-            gpu: probe.devices.into_iter().next(),
-            profile: summary.clone(),
+            gpu: selected_gpu,
+            profile: leaderboard::trim_profile_for_export(summary.clone()),
         };
         if let Some(parent) = export_path.parent()
             && !parent.as_os_str().is_empty()
@@ -627,15 +648,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
         Commands::Doctor { json } => run_doctor(json),
-        Commands::Profile {
-            log,
-            workload,
-            top,
-            export,
-            cooldown,
-            json,
-            cmd,
-        } => run_profile(log, workload, top, export, cooldown, json, cmd),
+        Commands::Profile(args) => run_profile(args),
         Commands::Eval {
             shader,
             harness,

@@ -4,6 +4,21 @@ Notable changes to `vk-evolve` are recorded here. This project follows [Keep a C
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
+### Added
+- `vk-evolve leaderboard validate` and `vk-evolve leaderboard render` subcommands plus `.github/workflows/leaderboard.yml` CI gate.
+- `llama.cpp` RDNA 2 quantized prefill (`mul_mmq`) optimization report and patch (`results/llama-prefill-rdna2.md`, `results/llama-prefill-rdna2.patch`), with +14.4% `pp512`, +16.5% `Q4_K`, +30.2% `Q5_K`, +24.9% `Q6_K`, and 2.04x to 2.20x small-batch `n=16/32` speedups.
+- `--gpu <index>` flag and `GGML_VK_VISIBLE_DEVICES` / discrete-GPU selection for `vk-evolve profile --export`.
+- Pinned `rust-version = "1.88"` in `Cargo.toml` so older Rust toolchains report the minimum required version clearly.
+
+### Changed
+- Cap exported leaderboard `by_signature` arrays to the top 50 op signatures to keep community PRs compact.
+- `harnesses/flash_attn/eval.sh` now checks for `build/whisper.cpp` shader headers and prints setup instructions when missing.
+- Updated `README.md` with prebuilt release binary links, `mul_mmq` prefill results, and `eval`/`sweep` prerequisites.
+
+## [0.1.0] - 2026-12-09
+
 ### Added
 - Initial project scaffold, commit and CI checks, and MIT license.
 - Phase 0 hardware/Vulkan baseline and `whisper.cpp` per-shader profiling scripts (`benchmarks/`, `results/phase0-whisper-baseline.md`).

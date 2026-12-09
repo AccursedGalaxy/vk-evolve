@@ -1,7 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpAggregate {
     pub name: String,
     pub dispatches: u64,
@@ -11,7 +11,7 @@ pub struct OpAggregate {
     pub max_gflops: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileSummary {
     pub blocks: usize,
     pub total_gpu_ms: f64,
@@ -95,7 +95,7 @@ fn parse_timing_line(line: &str) -> Option<(String, u64, f64, Option<f64>)> {
     let count: u64 = count_str.trim().parse().ok()?;
 
     let (_, after_eq) = after_x.split_once('=')?;
-    let total_token = after_eq.trim().split_whitespace().next()?;
+    let total_token = after_eq.split_whitespace().next()?;
     let total_us: f64 = total_token.parse().ok()?;
 
     let gflops = after_eq

@@ -1,4 +1,5 @@
 mod harness;
+mod leaderboard;
 mod perf_log;
 mod vulkan;
 
@@ -100,6 +101,41 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+
+    /// Validate leaderboard JSON entries or render results/leaderboard/README.md
+    Leaderboard {
+        #[command(subcommand)]
+        action: LeaderboardAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum LeaderboardAction {
+    /// Validate leaderboard JSON files in a directory
+    Validate {
+        /// Directory containing leaderboard JSON files
+        #[arg(long, default_value = "results/leaderboard")]
+        dir: PathBuf,
+
+        /// Fail if README.md differs from the rendered table
+        #[arg(long)]
+        check_readme: bool,
+    },
+
+    /// Regenerate README.md from leaderboard JSON files
+    Render {
+        /// Directory containing leaderboard JSON files
+        #[arg(long, default_value = "results/leaderboard")]
+        dir: PathBuf,
+
+        /// Output markdown path (defaults to <dir>/README.md)
+        #[arg(long)]
+        out: Option<PathBuf>,
+
+        /// Exit non-zero if the rendered output differs from the existing file
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 #[derive(Serialize)]
@@ -114,16 +150,6 @@ struct DoctorReport {
     arch: &'static str,
     vulkan: vulkan::VulkanProbe,
     tools: Vec<ToolCheck>,
-}
-
-#[derive(Serialize)]
-struct LeaderboardExport {
-    schema_version: u32,
-    os: &'static str,
-    arch: &'static str,
-    workload: String,
-    gpu: Option<vulkan::DeviceReport>,
-    profile: perf_log::ProfileSummary,
 }
 
 fn command_exists(name: &str) -> bool {
@@ -306,18 +332,18 @@ fn run_profile(
 
     if let Some(export_path) = &export {
         let probe = vulkan::probe_vulkan();
-        let entry = LeaderboardExport {
-            schema_version: 1,
-            os: std::env::consts::OS,
-            arch: std::env::consts::ARCH,
+        let entry = leaderboard::LeaderboardEntry {
+            schema_version: leaderboard::SCHEMA_VERSION,
+            os: std::env::consts::OS.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
             workload: workload.clone(),
             gpu: probe.devices.into_iter().next(),
             profile: summary.clone(),
         };
-        if let Some(parent) = export_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                let _ = fs::create_dir_all(parent);
-            }
+        if let Some(parent) = export_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = fs::create_dir_all(parent);
         }
         match serde_json::to_string_pretty(&entry) {
             Ok(json_str) => {
@@ -509,6 +535,94 @@ fn run_sweep_cmd(
     ExitCode::SUCCESS
 }
 
+fn run_leaderboard_cmd(action: LeaderboardAction) -> ExitCode {
+    match action {
+        LeaderboardAction::Validate { dir, check_readme } => {
+            let entries = match leaderboard::load_and_validate_dir(&dir) {
+                Ok(e) => e,
+                Err(errs) => {
+                    for err in errs {
+                        eprintln!("error: {err}");
+                    }
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            if check_readme {
+                let readme_path = dir.join("README.md");
+                let expected = leaderboard::render_readme(&entries);
+                let actual = fs::read_to_string(&readme_path).unwrap_or_default();
+                if actual != expected {
+                    eprintln!(
+                        "error: {} is out of date; run `vk-evolve leaderboard render --dir {}`",
+                        readme_path.display(),
+                        dir.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+            }
+
+            println!(
+                "Validated {} leaderboard {} in {}",
+                entries.len(),
+                if entries.len() == 1 { "entry" } else { "entries" },
+                dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        LeaderboardAction::Render { dir, out, check } => {
+            let entries = match leaderboard::load_and_validate_dir(&dir) {
+                Ok(e) => e,
+                Err(errs) => {
+                    for err in errs {
+                        eprintln!("error: {err}");
+                    }
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            let target = out.unwrap_or_else(|| dir.join("README.md"));
+            let rendered = leaderboard::render_readme(&entries);
+
+            if check {
+                let actual = fs::read_to_string(&target).unwrap_or_default();
+                if actual != rendered {
+                    eprintln!(
+                        "error: {} differs from rendered leaderboard; run `vk-evolve leaderboard render --dir {}`",
+                        target.display(),
+                        dir.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+                println!(
+                    "{} is up to date ({} {}).",
+                    target.display(),
+                    entries.len(),
+                    if entries.len() == 1 { "entry" } else { "entries" }
+                );
+                return ExitCode::SUCCESS;
+            }
+
+            if let Some(parent) = target.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                let _ = fs::create_dir_all(parent);
+            }
+            if let Err(e) = fs::write(&target, rendered) {
+                eprintln!("Failed to write {}: {e}", target.display());
+                return ExitCode::FAILURE;
+            }
+            println!(
+                "Rendered {} ({} {}).",
+                target.display(),
+                entries.len(),
+                if entries.len() == 1 { "entry" } else { "entries" }
+            );
+            ExitCode::SUCCESS
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
@@ -535,5 +649,6 @@ fn main() -> ExitCode {
             cooldown,
             json,
         } => run_sweep_cmd(shader, shape, harness, cooldown, json),
+        Commands::Leaderboard { action } => run_leaderboard_cmd(action),
     }
 }

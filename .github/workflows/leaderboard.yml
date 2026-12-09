@@ -1,0 +1,40 @@
+name: Leaderboard
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "results/leaderboard/**"
+      - "src/leaderboard.rs"
+      - "src/main.rs"
+      - ".github/workflows/leaderboard.yml"
+  push:
+    branches: [main]
+    paths:
+      - "results/leaderboard/**"
+      - "src/leaderboard.rs"
+      - ".github/workflows/leaderboard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-leaderboard:
+    name: Validate Leaderboard Entries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Lint with clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Validate leaderboard JSON and README
+        run: cargo run --locked -- leaderboard validate --dir results/leaderboard --check-readme

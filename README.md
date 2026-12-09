@@ -61,7 +61,7 @@ If you have an AMD RX 6600/7800/9070, Steam Deck, Strix Halo, or Intel Arc, run 
 
 ## Repository layout
 
-- `src/`: Rust CLI (`doctor`, `profile`, `eval`, `sweep`).
+- `src/`: Rust CLI (`doctor`, `profile`, `eval`, `sweep`, `leaderboard`).
 - `harnesses/`: C++ Vulkan micro-benchmarks that compile, validate, verify against CPU reference, and time individual shaders.
 - `benchmarks/`: baseline scripts and the guarded GPU runner (`safe_gpu_run.sh`).
 - `results/`: upstream patches, benchmark reports, and community entries under `leaderboard/`.

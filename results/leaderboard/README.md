@@ -6,7 +6,7 @@
 
 | GPU | Driver / OS | ReBAR | CoopMat | Workload | Total GPU ms | Top bottleneck | File |
 | --- | --- | :---: | :---: | --- | ---: | --- | --- |
-| AMD Radeon RX 6800 XT (`RADV NAVI21`) | Mesa 26.2.5 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` (tuned) | 1118.30 | `MUL_MAT` (36.8%), `FLASH_ATTN_EXT` (19.3%) | [amd-rx-6800-xt-radv.json](amd-rx-6800-xt-radv.json) |
+| AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` | 1118.30 | `MUL_MAT` (36.8%), `FLASH_ATTN_EXT` (19.3%) | [amd-rx-6800-xt-radv.json](amd-rx-6800-xt-radv.json) |
 
 ## Add your GPU
 
@@ -22,5 +22,9 @@ vk-evolve profile \
   --export results/leaderboard/<vendor>-<gpu>-<driver>.json \
   -- whisper-cli -m models/ggml-large-v3-turbo-q5_0.bin -f samples/jfk.wav -t 8
 
-# 3. Open a PR adding your JSON file and one row to the table above
+# 3. Validate and regenerate the table
+vk-evolve leaderboard render
+vk-evolve leaderboard validate --check-readme
+
+# 4. Open a PR with your JSON file and updated README.md
 ```

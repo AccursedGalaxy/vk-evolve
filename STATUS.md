@@ -1,6 +1,6 @@
 # Status: `vk-evolve`
 
-- state: lab / Option A upstreamed (`ggml-org/llama.cpp#34153`); Option B Whisper decoder verified (`base.en` Decode 1.43x / Batchd 1.52x / Total 1.39x; `large-v3-turbo-q5_0` Decode 1.26x / Batchd 1.27x / Total 1.23x; 0 Vulkan validation errors, 14/14 ctest)
+- state: lab / Option A upstreamed (`ggml-org/llama.cpp#34153`); Option B Whisper decoder verified (`base.en` Total 1.39x, `large-v3-turbo-q5_0` Total 1.23x); RDNA 2 `llama.cpp` quantized prefill (`mul_mmq`) verified (`pp512` +14.4%, `pp2048` +12.6%, `pp4096` +11.5%, `Q4_K` +16.5%, `Q5_K` +30.2%, `Q6_K` +24.9%, `Q8_0` +13.5%, `IQ4_XS` +10.3%, small-batch `n=16/32` 2.04x-2.20x; 1,516/1,516 CPU-ref tests, 0 Vulkan validation errors)
 - summary: Vulkan diagnostics, profiler, and compute-shader tuner for `ggml-vulkan` on consumer GPUs (starting with AMD RDNA 2 / `gfx1030`), targeting `whisper.cpp` and `llama.cpp`.
-- next: Commit `feat/vk-evolve-cli` (Rust CLI v0.1, leaderboard, and README overhaul), open PR into `main`, and add GitHub Releases workflow for Linux and Windows binaries.
+- next: Review `perf/rdna2-prefill` PR on `vk-evolve`, prepare upstream `ggml-org/llama.cpp` PR for RDNA 2 `mul_mmq` prefill once approved, and check feedback on `ggml-org/llama.cpp#34153` and `ggml-org/whisper.cpp#4244`.
 - hooks: none

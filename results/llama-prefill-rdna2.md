@@ -20,14 +20,21 @@
 ## Changes
 
 1. `ggml/src/ggml-vulkan/ggml-vulkan.cpp`:
-   - Wire discrete non-GCN AMD GPUs with `integer_dot_product` and without `coopmat_support` into `ggml_vk_amd_large_tile_supported(device, type)` for the 14 integer-dot MMQ types (`Q2_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `MXFP4`, `IQ4_NL`, `IQ4_XS`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K`, `IQ3_S`), keeping `Q4_0` on the medium `64x64` tile.
+   - Extend `ggml_vk_amd_large_tile_supported(device, type, integer_dot)` so discrete non-GCN AMD GPUs with `integer_dot_product` and without `coopmat_support` enable `mul_mat_l_int` for the 14 integer-dot MMQ types (`Q2_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `MXFP4`, `IQ4_NL`, `IQ4_XS`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K`, `IQ3_S`) while keeping `Q4_0` on the medium `64x64` tile and leaving float/dequant `mul_mat_l` disabled.
    - Use `BLOCK_SIZE=256` large MMQ tiles on those GPUs: `128x64` (`WM=32, WN=32, WMITER=2, TM=2, TN=2, WARP=32`) for standard and IQ quants (keeps LDS at 27,648 bytes for 2 workgroups per CU and `sums` at 32 floats per thread) and `128x128` (`WM=32, WN=64, WMITER=1, TM=4, TN=2, WARP=32`) for K-quants (keeps `Q4_K` at 28,672 bytes LDS and 128 VGPRs).
-   - Include `AMD_RDNA2` in `ggml_vk_guess_split_k`, and split `K` by 2 (`k >= 2048`) or 3 (`k >= 4096`) when `m_tiles * n_tiles` falls between `2/3` and `1` CU wave.
+   - Include `AMD_RDNA2` in `ggml_vk_guess_split_k` (enabling the existing `n <= 32` small-batch and `1` to `4/3` CU-wave two-wave `split_k` branches), and add a `2/3` to `1` CU-wave rule splitting `K` by 2 (`k >= 2048`) or 3 (`k >= 4096`) on `AMD_RDNA2`.
    - Update `ggml_vk_matmul_int_shmem_support` to account for `BK_STEP=2` on `Q5_K` and `Q6_K`.
 2. `ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp`:
    - Switch thread-to-tile indexing from `tiwr * TM + cr` and `tiwc * TN + cc` to `cr * (WSUBM / TM) + tiwr` and `cc * (WSUBN / TN) + tiwc`. Adjacent lanes read at coprime 5- or 9-dword strides in LDS (zero bank conflicts) and write contiguous `data_d` floats.
 3. `ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl`:
    - Set `BK_STEP=2` for non-`MUL_MAT_ID` `Q5_K` and `Q6_K`, cutting shared memory from 36,864 bytes to 18,432 bytes on `128x128` tiles.
+
+## Scope and limits
+
+- **Tile selection (`ggml_vk_amd_large_tile_supported`):** Applies to any discrete non-GCN AMD device with `integer_dot_product` and without `coopmat_support` (not only RDNA 2 — for example, RDNA 1 parts that expose accelerated integer dot, RDNA 3/4 when coopmat is unavailable or disabled, or unrecognized AMD architectures). Only `mul_mat_l_int` is enabled; float/dequant `mul_mat_l` remains off on these devices.
+- **Shader changes (`mul_mmq.comp`, `mul_mmq_shmem_types.glsl`):** The LDS/store indexing change and `BK_STEP=2` for non-`MUL_MAT_ID` `Q5_K`/`Q6_K` apply to every vendor and device that runs the integer-dot `mul_mmq` shader.
+- **`split_k` tuning (`ggml_vk_guess_split_k`):** Applies to `AMD_RDNA2` only.
+- **Hardware tested:** Only AMD Radeon RX 6800 XT on Mesa RADV 26.2.5 was tested. Other AMD generations, Intel/NVIDIA GPUs, and Windows drivers are unmeasured.
 
 ## `llama.cpp` `test-backend-ops` results (`Vulkan0`, RX 6800 XT)
 

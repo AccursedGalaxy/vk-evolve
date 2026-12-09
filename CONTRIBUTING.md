@@ -29,9 +29,13 @@ Examples:
 - `feat(harness): add glslc compile and validation check`
 - `perf(conv1d): tile input window in shared memory`
 
-### Clean history policy
+### Leaderboard-only PRs
 
-Keep commit messages focused on what changed and why. Do not include tool or AI attribution lines or `Co-Authored-By:` trailers for assistants; `.githooks/commit-msg` and CI reject them.
+External PRs that only add or update files under `results/leaderboard/` skip per-commit message checks in CI (so uploading a profile through the GitHub web UI works without extra setup) and are squash-merged into `main` with a Conventional Commit title.
+
+### AI usage disclosure
+
+If you used AI tools while preparing a PR, note it in the pull request description and state how you verified the changes locally (tests, validation layers, and hardware benchmarks). Keep commit messages focused on what changed and why.
 
 ## Versioning
 

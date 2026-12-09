@@ -28,10 +28,12 @@ if [[ ! "$subject" =~ $conventional_re ]] && [[ ! "$subject" =~ $revert_re ]]; t
   exit 1
 fi
 
-# Block AI/assistant attribution trailers and boilerplate
-forbidden_re='(co-authored-by:.*(claude|codex|grok|gemini|copilot|chatgpt|openai|anthropic|cursor|windsurf|aider|antigravity|llm|bot\b)|claude-session:|generated with (claude|codex|gemini|chatgpt|copilot|ai)|ai-assisted)'
+# Block AI/assistant attribution trailers and boilerplate (enabled by default for local hook and maintainer CI; set SKIP_ATTRIBUTION_CHECK=1 for external contributor PRs)
+if [[ "${SKIP_ATTRIBUTION_CHECK:-0}" != "1" ]]; then
+  forbidden_re='(co-authored-by:.*(claude|codex|grok|gemini|copilot|chatgpt|openai|anthropic|cursor|windsurf|aider|antigravity|llm|bot\b)|claude-session:|generated with (claude|codex|gemini|chatgpt|copilot|ai)|ai-assisted)'
 
-if printf '%s\n' "$cleaned_msg" | grep -Eiq "$forbidden_re"; then
-  echo "ERROR: Commit message contains forbidden AI attribution or trailer." >&2
-  exit 1
+  if printf '%s\n' "$cleaned_msg" | grep -Eiq "$forbidden_re"; then
+    echo "ERROR: Commit message contains forbidden AI attribution or trailer." >&2
+    exit 1
+  fi
 fi

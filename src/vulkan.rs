@@ -160,8 +160,11 @@ pub fn probe_vulkan() -> VulkanProbe {
         let mut host_visible_device_local: u64 = 0;
         let mut host_visible_heap_indices = HashSet::new();
 
-        for i in 0..mem_props.memory_type_count as usize {
-            let mt = mem_props.memory_types[i];
+        for mt in mem_props
+            .memory_types
+            .iter()
+            .take(mem_props.memory_type_count as usize)
+        {
             if mt.property_flags.contains(
                 vk::MemoryPropertyFlags::DEVICE_LOCAL | vk::MemoryPropertyFlags::HOST_VISIBLE,
             ) {
@@ -169,8 +172,12 @@ pub fn probe_vulkan() -> VulkanProbe {
             }
         }
 
-        for i in 0..mem_props.memory_heap_count as usize {
-            let heap = mem_props.memory_heaps[i];
+        for (i, heap) in mem_props
+            .memory_heaps
+            .iter()
+            .enumerate()
+            .take(mem_props.memory_heap_count as usize)
+        {
             if heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL) {
                 total_device_local = total_device_local.saturating_add(heap.size);
                 if host_visible_heap_indices.contains(&i) {

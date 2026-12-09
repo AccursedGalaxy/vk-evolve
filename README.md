@@ -4,14 +4,18 @@ Vulkan diagnostics, bottleneck profiling, and shader tuning for `ggml-vulkan` (`
 
 About 27% of PC GPUs are AMD Radeon or Intel Arc, alongside handhelds like the Steam Deck and ROG Ally and unified-memory APUs. On those systems, Vulkan is often the most practical backend for local inference, and the default shaders are frequently under-tuned.
 
-## Proven results (AMD RX 6800 XT / RDNA 2, Mesa RADV)
+## Measured results (AMD RX 6800 XT / RDNA 2, Mesa RADV)
 
-| Target | Optimization | Speedup | Status / proof |
+All measurements below are from a single GPU (AMD Radeon RX 6800 XT on Mesa RADV). Results on other GPUs are not yet measured.
+
+| Target | Optimization | Measured result | Status / proof |
 | --- | --- | --- | --- |
-| `llama.cpp` Flash Attention (`f16` / `q8_0`) | Wave32 scalar `Q_IN_REGS`, `exp2()`, and `fma()` | 1.76x to 2.20x op / +18 to 19% `pp8192` | Upstream [`ggml-org/llama.cpp#34153`](https://github.com/ggml-org/llama.cpp/pull/34153) · [Report](results/llama-flash-attn-rdna2.md) |
-| `llama.cpp` quantized prefill (`mul_mmq`) | `128x64`/`128x128` RDNA 2 tiles, bank-conflict-free LDS indexing, `Q5_K`/`Q6_K` `BK_STEP=2`, `split_k` | +14.4% `pp512`, +16.5% `Q4_K`, +30.2% `Q5_K`, 2.04x to 2.20x small-batch `n=16/32` | Verified (1,516/1,516 CPU-ref, 0 val errors) · [Report](results/llama-prefill-rdna2.md) · [Patch](results/llama-prefill-rdna2.patch) |
-| `whisper.cpp` decoder self-attention | Fold `Q`/`K` scale into `flash_attn_ext` | -3.8% to -5.4% Decode | Upstream [`ggml-org/whisper.cpp#4244`](https://github.com/ggml-org/whisper.cpp/pull/4244) · [Patch](results/whisper-decoder-graph-scale.patch) |
-| `whisper.cpp` full decoder (`base.en` and `large-v3-turbo-q5_0`) | Fused `NORM_MUL_ADD`, Batch-N `MUL_MAT_ADD`, `Q5_0` MMVQ bypass, and FA scale fold | 1.23x to 1.39x end-to-end (1.52x Batchd) | Verified (0 val errors, 14/14 ctest) · [Report](results/whisper-decoder-results.md) |
+| `llama.cpp` Flash Attention (`f16` / `q8_0`) | Wave32 scalar `Q_IN_REGS`, `exp2()`, and `fma()` | 1.76x to 2.20x `FLASH_ATTN_EXT` prefill op; +6% to +19% end-to-end prompt processing (+18% to +19% at `pp8192`); `tg128` roughly unchanged (+0.7% to -0.1%) | Open PR [`ggml-org/llama.cpp#34153`](https://github.com/ggml-org/llama.cpp/pull/34153) · [Report](results/llama-flash-attn-rdna2.md) |
+| `llama.cpp` quantized prefill (`mul_mmq`) | `128x64`/`128x128` RDNA 2 tiles, bank-conflict-free LDS indexing, `Q5_K`/`Q6_K` `BK_STEP=2`, `split_k` | +14.4% `pp512`, +16.5% `Q4_K`, +30.2% `Q5_K`, 2.04x to 2.20x small-batch `n=16/32`; `Q4_0` at `n=512` measured 0.99x (-1.2%) | Verified (1,516/1,516 CPU-ref, 0 val errors) · [Report](results/llama-prefill-rdna2.md) · [Patch](results/llama-prefill-rdna2.patch) |
+| `whisper.cpp` decoder self-attention | Fold `Q`/`K` scale into `flash_attn_ext` (scale fold only) | About -2.8% to -5.4% on decode and batched decode | Open PR [`ggml-org/whisper.cpp#4244`](https://github.com/ggml-org/whisper.cpp/pull/4244) · [Patch](results/whisper-decoder-graph-scale.patch) |
+| `whisper.cpp` full decoder (`base.en` and `large-v3-turbo-q5_0`) | Four changes combined: fused `NORM_MUL_ADD`, Batch-N `MUL_MAT_ADD`, `Q5_0` MMVQ bypass, and FA scale fold | 1.23x to 1.39x end-to-end (1.52x Batchd) | Verified (0 val errors, 14/14 ctest) · [Report](results/whisper-decoder-results.md) |
+
+The `llama.cpp` Flash Attention speedup is on prompt processing; token generation (`tg128`) is roughly unchanged (+0.7% on `f16` KV and -0.1% on `q8_0` KV). The `llama.cpp` quantized prefill gains are not uniform across quantization types (`Q4_0` at `n=512` measured 0.99x, or -1.2%). For `whisper.cpp`, the 1.23x to 1.39x full-decoder gain comes from all four changes combined, while upstream `whisper.cpp#4244` is only the Q/K scale fold (about -2.8% to -5.4% on decode and batched decode).
 
 ## Quickstart
 
@@ -63,7 +67,7 @@ vk-evolve sweep --shape llama128 --cooldown 2
 
 ## Community GPU leaderboard
 
-If you have an AMD RX 6600/7800/9070, Steam Deck, Strix Halo, or Intel Arc, run `vk-evolve profile --export` and open a one-file PR in [`results/leaderboard/`](results/leaderboard/README.md).
+If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix Halo, or Intel Arc GPU, run `vk-evolve profile --export` and open a PR in [`results/leaderboard/`](results/leaderboard/README.md).
 
 ## Repository layout
 

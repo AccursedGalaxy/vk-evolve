@@ -392,19 +392,27 @@ pub fn render_readme(entries: &[LoadedEntry]) -> String {
     }
 
     out.push_str("\n## Add your GPU\n\n");
-    out.push_str("Entries are especially helpful for RX 6600, 6700 XT, 7800 XT, 9070 XT, Steam Deck, ROG Ally, AMD Strix Halo (8060S), and Intel Arc (A770, B580, Core Ultra iGPU).\n\n");
+    out.push_str("Results from AMD RX 6000, RX 7000, and RX 9000 GPUs, Steam Deck, ROG Ally, AMD Strix Halo, and Intel Arc (A770, B580, Core Ultra iGPU) are welcome.\n\n");
+    out.push_str("1. Download a prebuilt Linux or Windows binary from [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases), or build from source with `cargo build --release --locked`.\n");
+    out.push_str("2. Check your Vulkan device index and driver with `vk-evolve doctor`.\n");
+    out.push_str("3. Run `vk-evolve profile --export` on a `whisper.cpp` or `llama.cpp` command. On multi-GPU or iGPU+dGPU systems, pass `--gpu <index>` from `vk-evolve doctor` (or set `GGML_VK_VISIBLE_DEVICES`). File names must use lowercase ASCII letters, digits, `-`, or `_` and end in `.json`. Software renderers (`llvmpipe`, `swiftshader`) are rejected.\n");
+    out.push_str("4. Regenerate the table, validate locally, and open a PR with your JSON file and the updated `results/leaderboard/README.md`.\n\n");
     out.push_str("```bash\n");
-    out.push_str("# 1. Check your Vulkan setup\n");
+    out.push_str("# 1. Check your Vulkan setup and GPU index\n");
     out.push_str("vk-evolve doctor\n\n");
-    out.push_str("# 2. Profile your whisper.cpp or llama.cpp workload and export JSON\n");
+    out.push_str("# 2a. Profile whisper.cpp and export JSON\n");
     out.push_str("vk-evolve profile \\\n");
     out.push_str("  --workload whisper-large-v3-turbo-q5_0 \\\n");
     out.push_str("  --export results/leaderboard/<vendor>-<gpu>-<driver>.json \\\n");
     out.push_str("  -- whisper-cli -m models/ggml-large-v3-turbo-q5_0.bin -f samples/jfk.wav -t 8\n\n");
-    out.push_str("# 3. Validate and regenerate the table\n");
+    out.push_str("# 2b. Or profile llama.cpp (pass --gpu <index> if you have multiple GPUs)\n");
+    out.push_str("vk-evolve profile \\\n");
+    out.push_str("  --workload llama-qwen2.5-3b-q4_k_m \\\n");
+    out.push_str("  --export results/leaderboard/<vendor>-<gpu>-<driver>-llama.json \\\n");
+    out.push_str("  -- llama-bench -m models/qwen2.5-3b-instruct-q4_k_m.gguf -fa 1 -p 512 -n 128 -r 1\n\n");
+    out.push_str("# 3. Regenerate the table and validate before opening a PR\n");
     out.push_str("vk-evolve leaderboard render\n");
-    out.push_str("vk-evolve leaderboard validate --check-readme\n\n");
-    out.push_str("# 4. Open a PR with your JSON file and updated README.md\n");
+    out.push_str("vk-evolve leaderboard validate --check-readme\n");
     out.push_str("```\n");
 
     out

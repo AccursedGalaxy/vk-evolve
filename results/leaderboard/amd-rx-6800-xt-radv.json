@@ -1,0 +1,2476 @@
+{
+  "schema_version": 1,
+  "os": "linux",
+  "arch": "x86_64",
+  "workload": "whisper-large-v3-turbo-q5_0",
+  "gpu": {
+    "index": 0,
+    "name": "AMD Radeon RX 6800 XT (RADV NAVI21)",
+    "vendor": "AMD",
+    "vendor_id": 4098,
+    "device_id": 29631,
+    "device_type": "Discrete GPU",
+    "api_version": "1.4.354",
+    "driver_name": "radv",
+    "driver_info": "Mesa 26.2.5-arch1.1",
+    "vram_mib": 16368,
+    "host_visible_vram_mib": 16368,
+    "uma": false,
+    "rebar": true,
+    "bar1_trap": false,
+    "subgroup_size": 64,
+    "min_subgroup_size": 32,
+    "max_subgroup_size": 64,
+    "shared_memory_bytes": 65536,
+    "fp16": true,
+    "int_dot": true,
+    "coopmat": false,
+    "warnings": [],
+    "tips": [
+      "Non-CoopMat discrete AMD GPU (e.g., RDNA 2): prime candidate for Wave32 scalar Flash Attention and fused decoder optimizations."
+    ]
+  },
+  "profile": {
+    "blocks": 861,
+    "total_gpu_ms": 1118.3040399999895,
+    "by_family": [
+      {
+        "name": "MUL_MAT",
+        "dispatches": 1200,
+        "total_us": 411245.90000000014,
+        "avg_us": 342.7049166666668,
+        "share_pct": 36.7740690626499,
+        "max_gflops": 25987.9
+      },
+      {
+        "name": "FLASH_ATTN_EXT",
+        "dispatches": 6912,
+        "total_us": 215557.01999999967,
+        "avg_us": 31.185911458333287,
+        "share_pct": 19.275350199039046,
+        "max_gflops": 14769.2
+      },
+      {
+        "name": "MUL_MAT_VEC",
+        "dispatches": 4170,
+        "total_us": 117700.84000000001,
+        "avg_us": 28.225621103117508,
+        "share_pct": 10.52494096328232,
+        "max_gflops": 3189.28
+      },
+      {
+        "name": "MUL_MAT_ADD",
+        "dispatches": 13344,
+        "total_us": 113789.5599999999,
+        "avg_us": 8.527395083932847,
+        "share_pct": 10.175189924199948,
+        "max_gflops": 2685.95
+      },
+      {
+        "name": "MUL_MAT_ADD_ADD",
+        "dispatches": 10008,
+        "total_us": 99434.96000000002,
+        "avg_us": 9.935547561950441,
+        "share_pct": 8.891585511932957,
+        "max_gflops": 2327.87
+      },
+      {
+        "name": "ADD",
+        "dispatches": 2265,
+        "total_us": 59680.79999999956,
+        "avg_us": 26.34913907284749,
+        "share_pct": 5.336723991446916,
+        "max_gflops": null
+      },
+      {
+        "name": "NORM_MUL_ADD",
+        "dispatches": 11271,
+        "total_us": 49246.40000000002,
+        "avg_us": 4.369301747848462,
+        "share_pct": 4.4036682546546535,
+        "max_gflops": null
+      },
+      {
+        "name": "CPY",
+        "dispatches": 7884,
+        "total_us": 21542.36000000004,
+        "avg_us": 2.732415017757489,
+        "share_pct": 1.926341963317976,
+        "max_gflops": null
+      },
+      {
+        "name": "GELU",
+        "dispatches": 3510,
+        "total_us": 21528.120000000083,
+        "avg_us": 6.1333675213675445,
+        "share_pct": 1.9250686065660894,
+        "max_gflops": null
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 1704,
+        "total_us": 7791.559999999956,
+        "avg_us": 4.572511737089176,
+        "share_pct": 0.6967300234379936,
+        "max_gflops": null
+      },
+      {
+        "name": "SCALE",
+        "dispatches": 12,
+        "total_us": 323.88,
+        "avg_us": 26.99,
+        "share_pct": 0.028961712415883165,
+        "max_gflops": null
+      },
+      {
+        "name": "IM2COL",
+        "dispatches": 6,
+        "total_us": 289.44,
+        "avg_us": 48.24,
+        "share_pct": 0.025882049035609558,
+        "max_gflops": null
+      },
+      {
+        "name": "CONT",
+        "dispatches": 9,
+        "total_us": 173.20000000000002,
+        "avg_us": 19.244444444444447,
+        "share_pct": 0.015487738021585047,
+        "max_gflops": null
+      }
+    ],
+    "by_signature": [
+      {
+        "name": "MUL_MAT q5_0 m=1280 n=1500 k=1280",
+        "dispatches": 408,
+        "total_us": 107548.42000000001,
+        "avg_us": 263.599068627451,
+        "share_pct": 9.617100193968808,
+        "max_gflops": 22461.2
+      },
+      {
+        "name": "MUL_MAT q5_0 m=1280 n=1500 k=5120",
+        "dispatches": 96,
+        "total_us": 93192.5,
+        "avg_us": 970.7552083333334,
+        "share_pct": 8.33337774582312,
+        "max_gflops": 21976.4
+      },
+      {
+        "name": "MUL_MAT q5_0 m=5120 n=1500 k=1280",
+        "dispatches": 96,
+        "total_us": 87204.9,
+        "avg_us": 908.384375,
+        "share_pct": 7.7979598464117865,
+        "max_gflops": 23518.7
+      },
+      {
+        "name": "MUL_MAT_VEC q5_0 m=51866 n=1 k=1280",
+        "dispatches": 768,
+        "total_us": 86425.27999999993,
+        "avg_us": 112.53291666666657,
+        "share_pct": 7.728245352668201,
+        "max_gflops": 1669.92
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1500,1),  q(64,1500,20,1),  k(64,1500,20,1),  v(64,1500,20,1),  m(0,0,0,0)",
+        "dispatches": 96,
+        "total_us": 80735.7,
+        "avg_us": 840.9968749999999,
+        "share_pct": 7.219476735503946,
+        "max_gflops": 14769.2
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,1500,20,1),  v(64,1500,20,1),  m(0,0,0,0)",
+        "dispatches": 3072,
+        "total_us": 64816.90000000001,
+        "avg_us": 21.099251302083335,
+        "share_pct": 5.7959998069935095,
+        "max_gflops": 490.735
+      },
+      {
+        "name": "ADD",
+        "dispatches": 2265,
+        "total_us": 59680.79999999956,
+        "avg_us": 26.34913907284749,
+        "share_pct": 5.336723991446916,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q5_0 m=1280 n=1 k=1280",
+        "dispatches": 9216,
+        "total_us": 55454.560000000034,
+        "avg_us": 6.017204861111114,
+        "share_pct": 4.958808876341049,
+        "max_gflops": 954.035
+      },
+      {
+        "name": "MUL_MAT_ADD_ADD MUL_MAT_VEC q5_0 m=1280 n=1 k=5120",
+        "dispatches": 3072,
+        "total_us": 51551.59999999995,
+        "avg_us": 16.78111979166665,
+        "share_pct": 4.609801820978884,
+        "max_gflops": 1128.85
+      },
+      {
+        "name": "NORM_MUL_ADD NORM",
+        "dispatches": 11271,
+        "total_us": 49246.40000000002,
+        "avg_us": 4.369301747848462,
+        "share_pct": 4.4036682546546535,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q5_0 m=1280 n=256 k=1280",
+        "dispatches": 432,
+        "total_us": 45539.4,
+        "avg_us": 105.41527777777777,
+        "share_pct": 4.0721841620102195,
+        "max_gflops": 10017.1
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q5_0 m=5120 n=1 k=1280",
+        "dispatches": 3072,
+        "total_us": 44022.880000000056,
+        "avg_us": 14.33036458333335,
+        "share_pct": 3.9365752447787337,
+        "max_gflops": 1320.77
+      },
+      {
+        "name": "MUL_MAT_ADD_ADD MUL_MAT_VEC q5_0 m=1280 n=1 k=1280",
+        "dispatches": 6144,
+        "total_us": 32988.88,
+        "avg_us": 5.3692838541666665,
+        "share_pct": 2.9499026043043095,
+        "max_gflops": 865.395
+      },
+      {
+        "name": "MUL_MAT q5_0 m=51866 n=256 k=1280",
+        "dispatches": 18,
+        "total_us": 30381.679999999997,
+        "avg_us": 1687.8711111111108,
+        "share_pct": 2.716763859674537,
+        "max_gflops": 25987.9
+      },
+      {
+        "name": "MUL_MAT q5_0 m=1280 n=256 k=5120",
+        "dispatches": 72,
+        "total_us": 27937.480000000003,
+        "avg_us": 388.0205555555556,
+        "share_pct": 2.498200757640137,
+        "max_gflops": 11235.0
+      },
+      {
+        "name": "CPY",
+        "dispatches": 7884,
+        "total_us": 21542.36000000004,
+        "avg_us": 2.732415017757489,
+        "share_pct": 1.926341963317976,
+        "max_gflops": null
+      },
+      {
+        "name": "GELU",
+        "dispatches": 3510,
+        "total_us": 21528.120000000083,
+        "avg_us": 6.1333675213675445,
+        "share_pct": 1.9250686065660894,
+        "max_gflops": null
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,256,1),  q(64,256,20,1),  k(64,1500,20,1),  v(64,1500,20,1),  m(0,0,0,0)",
+        "dispatches": 72,
+        "total_us": 19268.200000000004,
+        "avg_us": 267.61388888888894,
+        "share_pct": 1.7229840285652713,
+        "max_gflops": 9494.76
+      },
+      {
+        "name": "MUL_MAT q5_0 m=5120 n=256 k=1280",
+        "dispatches": 72,
+        "total_us": 16106.439999999997,
+        "avg_us": 223.70055555555552,
+        "share_pct": 1.440255907507957,
+        "max_gflops": 19348.9
+      },
+      {
+        "name": "MUL_MAT_VEC q5_0 m=51866 n=5 k=1280",
+        "dispatches": 66,
+        "total_us": 14207.720000000001,
+        "avg_us": 215.26848484848486,
+        "share_pct": 1.270470238129528,
+        "max_gflops": 3189.28
+      },
+      {
+        "name": "MUL_MAT_VEC q5_0 m=1280 n=1 k=1280",
+        "dispatches": 3072,
+        "total_us": 14068.039999999999,
+        "avg_us": 4.579440104166666,
+        "share_pct": 1.257979896057617,
+        "max_gflops": 892.512
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,5,1),  q(64,5,20,1),  k(64,1500,20,1),  v(64,1500,20,1),  m(0,0,0,0)",
+        "dispatches": 264,
+        "total_us": 8949.720000000001,
+        "avg_us": 33.90045454545455,
+        "share_pct": 0.8002939880285226,
+        "max_gflops": 1222.54
+      },
+      {
+        "name": "MUL_MAT_ADD_ADD MUL_MAT_VEC q5_0 m=1280 n=5 k=5120",
+        "dispatches": 264,
+        "total_us": 8439.48,
+        "avg_us": 31.96772727272727,
+        "share_pct": 0.7546677556489985,
+        "max_gflops": 2327.87
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q5_0 m=1280 n=5 k=1280",
+        "dispatches": 792,
+        "total_us": 7810.4800000000005,
+        "avg_us": 9.861717171717173,
+        "share_pct": 0.6984218710325033,
+        "max_gflops": 1807.02
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 1704,
+        "total_us": 7791.559999999956,
+        "avg_us": 4.572511737089176,
+        "share_pct": 0.6967300234379936,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q5_0 m=5120 n=5 k=1280",
+        "dispatches": 264,
+        "total_us": 6501.64,
+        "avg_us": 24.627424242424244,
+        "share_pct": 0.5813839320476801,
+        "max_gflops": 2685.95
+      },
+      {
+        "name": "MUL_MAT_ADD_ADD MUL_MAT_VEC q5_0 m=1280 n=5 k=1280",
+        "dispatches": 528,
+        "total_us": 6455.000000000001,
+        "avg_us": 12.225378787878789,
+        "share_pct": 0.577213331000759,
+        "max_gflops": 1447.42
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,256,1),  q(64,256,20,1),  k(64,256,20,1),  v(64,256,20,1),  m(256,256,1,1)",
+        "dispatches": 72,
+        "total_us": 5558.380000000001,
+        "avg_us": 77.19972222222223,
+        "share_pct": 0.4970365661917892,
+        "max_gflops": 5941.99
+      },
+      {
+        "name": "MUL_MAT_VEC q5_0 m=1280 n=5 k=1280",
+        "dispatches": 264,
+        "total_us": 2999.7999999999993,
+        "avg_us": 11.362878787878785,
+        "share_pct": 0.2682454764269677,
+        "max_gflops": 1780.17
+      },
+      {
+        "name": "MUL_MAT f16 m=1500 n=1280 k=3840",
+        "dispatches": 3,
+        "total_us": 2755.36,
+        "avg_us": 918.4533333333334,
+        "share_pct": 0.24638737780112335,
+        "max_gflops": 16178.4
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,5,1),  q(64,5,20,1),  k(64,5,20,1),  v(64,5,20,1),  m(5,5,1,1)",
+        "dispatches": 264,
+        "total_us": 1881.4800000000002,
+        "avg_us": 7.126818181818183,
+        "share_pct": 0.16824404926588818,
+        "max_gflops": 18.7135
+      },
+      {
+        "name": "MUL_MAT f16 m=3000 n=1280 k=384",
+        "dispatches": 3,
+        "total_us": 579.72,
+        "avg_us": 193.24,
+        "share_pct": 0.0518392118122014,
+        "max_gflops": 16080.4
+      },
+      {
+        "name": "SCALE",
+        "dispatches": 12,
+        "total_us": 323.88,
+        "avg_us": 26.99,
+        "share_pct": 0.028961712415883165,
+        "max_gflops": null
+      },
+      {
+        "name": "IM2COL",
+        "dispatches": 6,
+        "total_us": 289.44,
+        "avg_us": 48.24,
+        "share_pct": 0.025882049035609558,
+        "max_gflops": null
+      },
+      {
+        "name": "CONT",
+        "dispatches": 9,
+        "total_us": 173.20000000000002,
+        "avg_us": 19.244444444444447,
+        "share_pct": 0.015487738021585047,
+        "max_gflops": null
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,147,20,1),  v(64,147,20,1),  m(147,1,1,1)",
+        "dispatches": 12,
+        "total_us": 161.04000000000002,
+        "avg_us": 13.420000000000002,
+        "share_pct": 0.014400377199746281,
+        "max_gflops": 58.8
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,244,20,1),  v(64,244,20,1),  m(244,1,1,1)",
+        "dispatches": 12,
+        "total_us": 157.64000000000001,
+        "avg_us": 13.136666666666668,
+        "share_pct": 0.014096345391008468,
+        "max_gflops": 97.8293
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,228,20,1),  v(64,228,20,1),  m(228,1,1,1)",
+        "dispatches": 12,
+        "total_us": 157.08,
+        "avg_us": 13.090000000000002,
+        "share_pct": 0.014046269563686944,
+        "max_gflops": 91.2713
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,218,20,1),  v(64,218,20,1),  m(218,1,1,1)",
+        "dispatches": 12,
+        "total_us": 156.72,
+        "avg_us": 13.06,
+        "share_pct": 0.014014077960408823,
+        "max_gflops": 88.0252
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,236,20,1),  v(64,236,20,1),  m(236,1,1,1)",
+        "dispatches": 12,
+        "total_us": 156.16,
+        "avg_us": 13.013333333333334,
+        "share_pct": 0.013964002133087301,
+        "max_gflops": 96.5112
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,253,20,1),  v(64,253,20,1),  m(253,1,1,1)",
+        "dispatches": 12,
+        "total_us": 156.08,
+        "avg_us": 13.006666666666668,
+        "share_pct": 0.01395684844346994,
+        "max_gflops": 103.546
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,210,20,1),  v(64,210,20,1),  m(210,1,1,1)",
+        "dispatches": 12,
+        "total_us": 155.56,
+        "avg_us": 12.963333333333333,
+        "share_pct": 0.013910349460957098,
+        "max_gflops": 86.7797
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,221,20,1),  v(64,221,20,1),  m(221,1,1,1)",
+        "dispatches": 12,
+        "total_us": 155.56,
+        "avg_us": 12.963333333333333,
+        "share_pct": 0.013910349460957098,
+        "max_gflops": 88.6771
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,223,20,1),  v(64,223,20,1),  m(223,1,1,1)",
+        "dispatches": 12,
+        "total_us": 155.44,
+        "avg_us": 12.953333333333333,
+        "share_pct": 0.013899618926531057,
+        "max_gflops": 89.4796
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,225,20,1),  v(64,225,20,1),  m(225,1,1,1)",
+        "dispatches": 12,
+        "total_us": 155.20000000000002,
+        "avg_us": 12.933333333333335,
+        "share_pct": 0.013878157857678979,
+        "max_gflops": 90.566
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,232,20,1),  v(64,232,20,1),  m(232,1,1,1)",
+        "dispatches": 12,
+        "total_us": 155.2,
+        "avg_us": 12.933333333333332,
+        "share_pct": 0.013878157857678977,
+        "max_gflops": 93.9004
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,230,20,1),  v(64,230,20,1),  m(230,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.76,
+        "avg_us": 12.896666666666667,
+        "share_pct": 0.013838812564783493,
+        "max_gflops": 93.4603
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,243,20,1),  v(64,243,20,1),  m(243,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.64,
+        "avg_us": 12.886666666666665,
+        "share_pct": 0.013828082030357453,
+        "max_gflops": 97.5812
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,194,20,1),  v(64,194,20,1),  m(194,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.6,
+        "avg_us": 12.883333333333333,
+        "share_pct": 0.013824505185548773,
+        "max_gflops": 78.3962
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,145,20,1),  v(64,145,20,1),  m(145,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.56,
+        "avg_us": 12.88,
+        "share_pct": 0.013820928340740096,
+        "max_gflops": 60.0647
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,234,20,1),  v(64,234,20,1),  m(234,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.35999999999999,
+        "avg_us": 12.863333333333332,
+        "share_pct": 0.013803044116696693,
+        "max_gflops": 93.8199
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,213,20,1),  v(64,213,20,1),  m(213,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.28,
+        "avg_us": 12.856666666666667,
+        "share_pct": 0.013795890427079335,
+        "max_gflops": 87.6656
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,255,20,1),  v(64,255,20,1),  m(255,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.28,
+        "avg_us": 12.856666666666667,
+        "share_pct": 0.013795890427079335,
+        "max_gflops": 104.281
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,233,20,1),  v(64,233,20,1),  m(233,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.2,
+        "avg_us": 12.85,
+        "share_pct": 0.013788736737461971,
+        "max_gflops": 94.4545
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,238,20,1),  v(64,238,20,1),  m(238,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.16,
+        "avg_us": 12.846666666666666,
+        "share_pct": 0.013785159892653293,
+        "max_gflops": 98.271
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,193,20,1),  v(64,193,20,1),  m(193,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.12,
+        "avg_us": 12.843333333333334,
+        "share_pct": 0.013781583047844614,
+        "max_gflops": 78.3632
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,254,20,1),  v(64,254,20,1),  m(254,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.07999999999998,
+        "avg_us": 12.839999999999998,
+        "share_pct": 0.01377800620303593,
+        "max_gflops": 104.289
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,184,20,1),  v(64,184,20,1),  m(184,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.04,
+        "avg_us": 12.836666666666666,
+        "share_pct": 0.013774429358227251,
+        "max_gflops": 74.1795
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,248,20,1),  v(64,248,20,1),  m(248,1,1,1)",
+        "dispatches": 12,
+        "total_us": 154.04,
+        "avg_us": 12.836666666666666,
+        "share_pct": 0.013774429358227251,
+        "max_gflops": 102.648
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,199,20,1),  v(64,199,20,1),  m(199,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.68,
+        "avg_us": 12.806666666666667,
+        "share_pct": 0.013742237754949132,
+        "max_gflops": 81.7721
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,200,20,1),  v(64,200,20,1),  m(200,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.64,
+        "avg_us": 12.803333333333333,
+        "share_pct": 0.013738660910140449,
+        "max_gflops": 81.399
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,220,20,1),  v(64,220,20,1),  m(220,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.48,
+        "avg_us": 12.79,
+        "share_pct": 0.01372435353090573,
+        "max_gflops": 88.4144
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,215,20,1),  v(64,215,20,1),  m(215,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.48,
+        "avg_us": 12.79,
+        "share_pct": 0.01372435353090573,
+        "max_gflops": 86.405
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,109,20,1),  v(64,109,20,1),  m(109,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.4,
+        "avg_us": 12.783333333333333,
+        "share_pct": 0.01371719984128837,
+        "max_gflops": 45.6694
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,222,20,1),  v(64,222,20,1),  m(222,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.36,
+        "avg_us": 12.780000000000001,
+        "share_pct": 0.01371362299647969,
+        "max_gflops": 89.3585
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,113,20,1),  v(64,113,20,1),  m(113,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.24,
+        "avg_us": 12.770000000000001,
+        "share_pct": 0.01370289246205365,
+        "max_gflops": 47.1909
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,201,20,1),  v(64,201,20,1),  m(201,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.24,
+        "avg_us": 12.770000000000001,
+        "share_pct": 0.01370289246205365,
+        "max_gflops": 81.8711
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,166,20,1),  v(64,166,20,1),  m(166,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.24,
+        "avg_us": 12.770000000000001,
+        "share_pct": 0.01370289246205365,
+        "max_gflops": 68.7082
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,219,20,1),  v(64,219,20,1),  m(219,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.24,
+        "avg_us": 12.770000000000001,
+        "share_pct": 0.01370289246205365,
+        "max_gflops": 88.0126
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,237,20,1),  v(64,237,20,1),  m(237,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.16,
+        "avg_us": 12.763333333333334,
+        "share_pct": 0.01369573877243629,
+        "max_gflops": 96.6884
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,242,20,1),  v(64,242,20,1),  m(242,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.16,
+        "avg_us": 12.763333333333334,
+        "share_pct": 0.01369573877243629,
+        "max_gflops": 98.6497
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,229,20,1),  v(64,229,20,1),  m(229,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.16,
+        "avg_us": 12.763333333333334,
+        "share_pct": 0.01369573877243629,
+        "max_gflops": 92.9802
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,160,20,1),  v(64,160,20,1),  m(160,1,1,1)",
+        "dispatches": 12,
+        "total_us": 153.08,
+        "avg_us": 12.756666666666668,
+        "share_pct": 0.013688585082818928,
+        "max_gflops": 66.0113
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,216,20,1),  v(64,216,20,1),  m(216,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.96,
+        "avg_us": 12.746666666666668,
+        "share_pct": 0.013677854548392888,
+        "max_gflops": 86.9434
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,224,20,1),  v(64,224,20,1),  m(224,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.88,
+        "avg_us": 12.74,
+        "share_pct": 0.013670700858775527,
+        "max_gflops": 90.1635
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,214,20,1),  v(64,214,20,1),  m(214,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.72,
+        "avg_us": 12.726666666666667,
+        "share_pct": 0.013656393479540807,
+        "max_gflops": 86.4783
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,217,20,1),  v(64,217,20,1),  m(217,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.72,
+        "avg_us": 12.726666666666667,
+        "share_pct": 0.013656393479540807,
+        "max_gflops": 87.8987
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,227,20,1),  v(64,227,20,1),  m(227,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.72,
+        "avg_us": 12.726666666666667,
+        "share_pct": 0.013656393479540807,
+        "max_gflops": 92.1681
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,226,20,1),  v(64,226,20,1),  m(226,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.64,
+        "avg_us": 12.719999999999999,
+        "share_pct": 0.013649239789923447,
+        "max_gflops": 91.4719
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,202,20,1),  v(64,202,20,1),  m(202,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.64,
+        "avg_us": 12.719999999999999,
+        "share_pct": 0.013649239789923447,
+        "max_gflops": 84.153
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,231,20,1),  v(64,231,20,1),  m(231,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.56,
+        "avg_us": 12.713333333333333,
+        "share_pct": 0.013642086100306086,
+        "max_gflops": 94.0159
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,205,20,1),  v(64,205,20,1),  m(205,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.56,
+        "avg_us": 12.713333333333333,
+        "share_pct": 0.013642086100306086,
+        "max_gflops": 84.577
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,117,20,1),  v(64,117,20,1),  m(117,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.48000000000002,
+        "avg_us": 12.706666666666669,
+        "share_pct": 0.013634932410688728,
+        "max_gflops": 49.1016
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,204,20,1),  v(64,204,20,1),  m(204,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.44,
+        "avg_us": 12.703333333333333,
+        "share_pct": 0.013631355565880045,
+        "max_gflops": 84.0966
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,195,20,1),  v(64,195,20,1),  m(195,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.24,
+        "avg_us": 12.686666666666667,
+        "share_pct": 0.013613471341836648,
+        "max_gflops": 78.9873
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,208,20,1),  v(64,208,20,1),  m(208,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.2,
+        "avg_us": 12.683333333333332,
+        "share_pct": 0.013609894497027965,
+        "max_gflops": 87.5789
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,246,20,1),  v(64,246,20,1),  m(246,1,1,1)",
+        "dispatches": 12,
+        "total_us": 152.2,
+        "avg_us": 12.683333333333332,
+        "share_pct": 0.013609894497027965,
+        "max_gflops": 100.762
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,142,20,1),  v(64,142,20,1),  m(142,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.92,
+        "avg_us": 12.659999999999998,
+        "share_pct": 0.013584856583367203,
+        "max_gflops": 58.8696
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,212,20,1),  v(64,212,20,1),  m(212,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.84,
+        "avg_us": 12.653333333333334,
+        "share_pct": 0.013577702893749845,
+        "max_gflops": 87.9611
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,196,20,1),  v(64,196,20,1),  m(196,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.84,
+        "avg_us": 12.653333333333334,
+        "share_pct": 0.013577702893749845,
+        "max_gflops": 80.2174
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,206,20,1),  v(64,206,20,1),  m(206,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.84,
+        "avg_us": 12.653333333333334,
+        "share_pct": 0.013577702893749845,
+        "max_gflops": 86.0996
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,245,20,1),  v(64,245,20,1),  m(245,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.83999999999997,
+        "avg_us": 12.65333333333333,
+        "share_pct": 0.013577702893749844,
+        "max_gflops": 100.272
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,162,20,1),  v(64,162,20,1),  m(162,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.8,
+        "avg_us": 12.65,
+        "share_pct": 0.013574126048941166,
+        "max_gflops": 66.6217
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,163,20,1),  v(64,163,20,1),  m(163,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.8,
+        "avg_us": 12.65,
+        "share_pct": 0.013574126048941166,
+        "max_gflops": 66.9254
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,187,20,1),  v(64,187,20,1),  m(187,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.8,
+        "avg_us": 12.65,
+        "share_pct": 0.013574126048941166,
+        "max_gflops": 76.9646
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,139,20,1),  v(64,139,20,1),  m(139,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.79999999999998,
+        "avg_us": 12.649999999999999,
+        "share_pct": 0.013574126048941162,
+        "max_gflops": 57.209
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,171,20,1),  v(64,171,20,1),  m(171,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.76,
+        "avg_us": 12.646666666666667,
+        "share_pct": 0.013570549204132483,
+        "max_gflops": 70.3229
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,235,20,1),  v(64,235,20,1),  m(235,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.76,
+        "avg_us": 12.646666666666667,
+        "share_pct": 0.013570549204132483,
+        "max_gflops": 96.7203
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,148,20,1),  v(64,148,20,1),  m(148,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.76,
+        "avg_us": 12.646666666666667,
+        "share_pct": 0.013570549204132483,
+        "max_gflops": 61.9591
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,251,20,1),  v(64,251,20,1),  m(251,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.68,
+        "avg_us": 12.64,
+        "share_pct": 0.013563395514515126,
+        "max_gflops": 103.806
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,172,20,1),  v(64,172,20,1),  m(172,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.64,
+        "avg_us": 12.636666666666665,
+        "share_pct": 0.013559818669706443,
+        "max_gflops": 70.5641
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,180,20,1),  v(64,180,20,1),  m(180,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.6,
+        "avg_us": 12.633333333333333,
+        "share_pct": 0.013556241824897761,
+        "max_gflops": 75.7895
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,247,20,1),  v(64,247,20,1),  m(247,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.36,
+        "avg_us": 12.613333333333335,
+        "share_pct": 0.013534780756045684,
+        "max_gflops": 101.496
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,239,20,1),  v(64,239,20,1),  m(239,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.32,
+        "avg_us": 12.61,
+        "share_pct": 0.013531203911237001,
+        "max_gflops": 98.9232
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,250,20,1),  v(64,250,20,1),  m(250,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.32,
+        "avg_us": 12.61,
+        "share_pct": 0.013531203911237001,
+        "max_gflops": 103.644
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,111,20,1),  v(64,111,20,1),  m(111,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.24,
+        "avg_us": 12.603333333333333,
+        "share_pct": 0.013524050221619644,
+        "max_gflops": 47.9595
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,249,20,1),  v(64,249,20,1),  m(249,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.16,
+        "avg_us": 12.596666666666666,
+        "share_pct": 0.013516896532002283,
+        "max_gflops": 103.313
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,143,20,1),  v(64,143,20,1),  m(143,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.12,
+        "avg_us": 12.593333333333334,
+        "share_pct": 0.013513319687193603,
+        "max_gflops": 59.1884
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,211,20,1),  v(64,211,20,1),  m(211,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.07999999999998,
+        "avg_us": 12.589999999999998,
+        "share_pct": 0.01350974284238492,
+        "max_gflops": 88.0456
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,198,20,1),  v(64,198,20,1),  m(198,1,1,1)",
+        "dispatches": 12,
+        "total_us": 151.0,
+        "avg_us": 12.583333333333334,
+        "share_pct": 0.013502589152767561,
+        "max_gflops": 81.2308
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,240,20,1),  v(64,240,20,1),  m(240,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.96,
+        "avg_us": 12.58,
+        "share_pct": 0.013499012307958882,
+        "max_gflops": 99.7403
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,170,20,1),  v(64,170,20,1),  m(170,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.96,
+        "avg_us": 12.58,
+        "share_pct": 0.013499012307958882,
+        "max_gflops": 70.2502
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,188,20,1),  v(64,188,20,1),  m(188,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.95999999999998,
+        "avg_us": 12.579999999999998,
+        "share_pct": 0.013499012307958878,
+        "max_gflops": 77.5633
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,165,20,1),  v(64,165,20,1),  m(165,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.92000000000002,
+        "avg_us": 12.576666666666668,
+        "share_pct": 0.013495435463150202,
+        "max_gflops": 68.0741
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,197,20,1),  v(64,197,20,1),  m(197,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.84,
+        "avg_us": 12.57,
+        "share_pct": 0.013488281773532841,
+        "max_gflops": 81.0804
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,252,20,1),  v(64,252,20,1),  m(252,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.76,
+        "avg_us": 12.563333333333333,
+        "share_pct": 0.01348112808391548,
+        "max_gflops": 103.551
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,112,20,1),  v(64,112,20,1),  m(112,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.76,
+        "avg_us": 12.563333333333333,
+        "share_pct": 0.01348112808391548,
+        "max_gflops": 47.3135
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,66,20,1),  v(64,66,20,1),  m(66,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.72,
+        "avg_us": 12.56,
+        "share_pct": 0.013477551239106801,
+        "max_gflops": 27.2077
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,185,20,1),  v(64,185,20,1),  m(185,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.72,
+        "avg_us": 12.56,
+        "share_pct": 0.013477551239106801,
+        "max_gflops": 76.4487
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,144,20,1),  v(64,144,20,1),  m(144,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.72,
+        "avg_us": 12.56,
+        "share_pct": 0.013477551239106801,
+        "max_gflops": 59.0296
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,178,20,1),  v(64,178,20,1),  m(178,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.72,
+        "avg_us": 12.56,
+        "share_pct": 0.013477551239106801,
+        "max_gflops": 72.9672
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,135,20,1),  v(64,135,20,1),  m(135,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.68,
+        "avg_us": 12.556666666666667,
+        "share_pct": 0.01347397439429812,
+        "max_gflops": 55.8771
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,77,20,1),  v(64,77,20,1),  m(77,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.64,
+        "avg_us": 12.553333333333333,
+        "share_pct": 0.013470397549489437,
+        "max_gflops": 32.8807
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,241,20,1),  v(64,241,20,1),  m(241,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.52,
+        "avg_us": 12.543333333333335,
+        "share_pct": 0.0134596670150634,
+        "max_gflops": 100.237
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,209,20,1),  v(64,209,20,1),  m(209,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.48000000000002,
+        "avg_us": 12.540000000000001,
+        "share_pct": 0.013456090170254722,
+        "max_gflops": 85.8123
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,92,20,1),  v(64,92,20,1),  m(92,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.48,
+        "avg_us": 12.54,
+        "share_pct": 0.01345609017025472,
+        "max_gflops": 38.8007
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,203,20,1),  v(64,203,20,1),  m(203,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.36,
+        "avg_us": 12.530000000000001,
+        "share_pct": 0.013445359635828678,
+        "max_gflops": 83.887
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,69,20,1),  v(64,69,20,1),  m(69,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.32,
+        "avg_us": 12.526666666666666,
+        "share_pct": 0.013441782791019999,
+        "max_gflops": 29.1485
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,118,20,1),  v(64,118,20,1),  m(118,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.28,
+        "avg_us": 12.523333333333333,
+        "share_pct": 0.01343820594621132,
+        "max_gflops": 49.4808
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,173,20,1),  v(64,173,20,1),  m(173,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.2,
+        "avg_us": 12.516666666666666,
+        "share_pct": 0.013431052256593959,
+        "max_gflops": 71.9545
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,136,20,1),  v(64,136,20,1),  m(136,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.16,
+        "avg_us": 12.513333333333334,
+        "share_pct": 0.013427475411785277,
+        "max_gflops": 55.7949
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,105,20,1),  v(64,105,20,1),  m(105,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.07999999999998,
+        "avg_us": 12.506666666666666,
+        "share_pct": 0.013420321722167918,
+        "max_gflops": 45.4054
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,182,20,1),  v(64,182,20,1),  m(182,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.0,
+        "avg_us": 12.5,
+        "share_pct": 0.013413168032550557,
+        "max_gflops": 78.0436
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,175,20,1),  v(64,175,20,1),  m(175,1,1,1)",
+        "dispatches": 12,
+        "total_us": 150.0,
+        "avg_us": 12.5,
+        "share_pct": 0.013413168032550557,
+        "max_gflops": 72.9642
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,129,20,1),  v(64,129,20,1),  m(129,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.92000000000002,
+        "avg_us": 12.493333333333334,
+        "share_pct": 0.0134060143429332,
+        "max_gflops": 54.0491
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,152,20,1),  v(64,152,20,1),  m(152,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.92,
+        "avg_us": 12.493333333333332,
+        "share_pct": 0.013406014342933197,
+        "max_gflops": 63.9474
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,207,20,1),  v(64,207,20,1),  m(207,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.88,
+        "avg_us": 12.49,
+        "share_pct": 0.013402437498124517,
+        "max_gflops": 86.0959
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,177,20,1),  v(64,177,20,1),  m(177,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.76,
+        "avg_us": 12.479999999999999,
+        "share_pct": 0.013391706963698477,
+        "max_gflops": 74.2211
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,98,20,1),  v(64,98,20,1),  m(98,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.76,
+        "avg_us": 12.479999999999999,
+        "share_pct": 0.013391706963698477,
+        "max_gflops": 41.2971
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,146,20,1),  v(64,146,20,1),  m(146,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.64,
+        "avg_us": 12.469999999999999,
+        "share_pct": 0.013380976429272436,
+        "max_gflops": 60.2353
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,168,20,1),  v(64,168,20,1),  m(168,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.6,
+        "avg_us": 12.466666666666667,
+        "share_pct": 0.013377399584463755,
+        "max_gflops": 69.3118
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,131,20,1),  v(64,131,20,1),  m(131,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.48000000000002,
+        "avg_us": 12.456666666666669,
+        "share_pct": 0.013366669050037718,
+        "max_gflops": 55.1126
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,161,20,1),  v(64,161,20,1),  m(161,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.48,
+        "avg_us": 12.456666666666665,
+        "share_pct": 0.013366669050037715,
+        "max_gflops": 66.4774
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,137,20,1),  v(64,137,20,1),  m(137,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.44,
+        "avg_us": 12.453333333333333,
+        "share_pct": 0.013363092205229035,
+        "max_gflops": 56.4767
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,159,20,1),  v(64,159,20,1),  m(159,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.44,
+        "avg_us": 12.453333333333333,
+        "share_pct": 0.013363092205229035,
+        "max_gflops": 65.7046
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,190,20,1),  v(64,190,20,1),  m(190,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.36,
+        "avg_us": 12.446666666666667,
+        "share_pct": 0.013355938515611678,
+        "max_gflops": 78.5784
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,167,20,1),  v(64,167,20,1),  m(167,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.32,
+        "avg_us": 12.443333333333333,
+        "share_pct": 0.013352361670802995,
+        "max_gflops": 68.8438
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,138,20,1),  v(64,138,20,1),  m(138,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.28000000000003,
+        "avg_us": 12.440000000000003,
+        "share_pct": 0.013348784825994317,
+        "max_gflops": 57.0727
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,169,20,1),  v(64,169,20,1),  m(169,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.24,
+        "avg_us": 12.436666666666667,
+        "share_pct": 0.013345207981185636,
+        "max_gflops": 69.7244
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,108,20,1),  v(64,108,20,1),  m(108,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.2,
+        "avg_us": 12.433333333333332,
+        "share_pct": 0.013341631136376954,
+        "max_gflops": 45.6614
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,79,20,1),  v(64,79,20,1),  m(79,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.2,
+        "avg_us": 12.433333333333332,
+        "share_pct": 0.013341631136376954,
+        "max_gflops": 33.9614
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,164,20,1),  v(64,164,20,1),  m(164,1,1,1)",
+        "dispatches": 12,
+        "total_us": 149.16,
+        "avg_us": 12.43,
+        "share_pct": 0.013338054291568273,
+        "max_gflops": 67.7161
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,186,20,1),  v(64,186,20,1),  m(186,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.96,
+        "avg_us": 12.413333333333334,
+        "share_pct": 0.013320170067524876,
+        "max_gflops": 76.862
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,179,20,1),  v(64,179,20,1),  m(179,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.84,
+        "avg_us": 12.403333333333334,
+        "share_pct": 0.013309439533098835,
+        "max_gflops": 75.3684
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,189,20,1),  v(64,189,20,1),  m(189,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.84,
+        "avg_us": 12.403333333333334,
+        "share_pct": 0.013309439533098835,
+        "max_gflops": 78.228
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,156,20,1),  v(64,156,20,1),  m(156,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.84,
+        "avg_us": 12.403333333333334,
+        "share_pct": 0.013309439533098835,
+        "max_gflops": 66.2289
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,90,20,1),  v(64,90,20,1),  m(90,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.76,
+        "avg_us": 12.396666666666667,
+        "share_pct": 0.013302285843481471,
+        "max_gflops": 38.3042
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,130,20,1),  v(64,130,20,1),  m(130,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.76,
+        "avg_us": 12.396666666666667,
+        "share_pct": 0.013302285843481471,
+        "max_gflops": 54.8722
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,191,20,1),  v(64,191,20,1),  m(191,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.72,
+        "avg_us": 12.393333333333333,
+        "share_pct": 0.013298708998672791,
+        "max_gflops": 79.0558
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,132,20,1),  v(64,132,20,1),  m(132,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.64000000000001,
+        "avg_us": 12.386666666666668,
+        "share_pct": 0.013291555309055434,
+        "max_gflops": 56.6505
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,65,20,1),  v(64,65,20,1),  m(65,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.48000000000002,
+        "avg_us": 12.373333333333335,
+        "share_pct": 0.013277247929820712,
+        "max_gflops": 28.0135
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,140,20,1),  v(64,140,20,1),  m(140,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.4,
+        "avg_us": 12.366666666666667,
+        "share_pct": 0.013270094240203353,
+        "max_gflops": 59.2397
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,183,20,1),  v(64,183,20,1),  m(183,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.36,
+        "avg_us": 12.363333333333335,
+        "share_pct": 0.013266517395394672,
+        "max_gflops": 78.4724
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,256,20,1),  v(64,256,20,1),  m(256,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.32,
+        "avg_us": 12.36,
+        "share_pct": 0.013262940550585989,
+        "max_gflops": 109.409
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,158,20,1),  v(64,158,20,1),  m(158,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.28,
+        "avg_us": 12.356666666666667,
+        "share_pct": 0.013259363705777311,
+        "max_gflops": 67.2452
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,126,20,1),  v(64,126,20,1),  m(126,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.24,
+        "avg_us": 12.353333333333333,
+        "share_pct": 0.013255786860968632,
+        "max_gflops": 53.5814
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,151,20,1),  v(64,151,20,1),  m(151,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.2,
+        "avg_us": 12.35,
+        "share_pct": 0.013252210016159949,
+        "max_gflops": 63.009
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,84,20,1),  v(64,84,20,1),  m(84,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.12,
+        "avg_us": 12.343333333333334,
+        "share_pct": 0.013245056326542591,
+        "max_gflops": 36.759
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,124,20,1),  v(64,124,20,1),  m(124,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.12,
+        "avg_us": 12.343333333333334,
+        "share_pct": 0.013245056326542591,
+        "max_gflops": 52.8626
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,123,20,1),  v(64,123,20,1),  m(123,1,1,1)",
+        "dispatches": 12,
+        "total_us": 148.0,
+        "avg_us": 12.333333333333334,
+        "share_pct": 0.013234325792116551,
+        "max_gflops": 52.1325
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,153,20,1),  v(64,153,20,1),  m(153,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.95999999999998,
+        "avg_us": 12.329999999999998,
+        "share_pct": 0.013230748947307868,
+        "max_gflops": 63.9478
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,150,20,1),  v(64,150,20,1),  m(150,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.95999999999998,
+        "avg_us": 12.329999999999998,
+        "share_pct": 0.013230748947307868,
+        "max_gflops": 62.8993
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,141,20,1),  v(64,141,20,1),  m(141,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.92000000000002,
+        "avg_us": 12.326666666666668,
+        "share_pct": 0.01322717210249919,
+        "max_gflops": 59.5153
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,174,20,1),  v(64,174,20,1),  m(174,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.92,
+        "avg_us": 12.326666666666666,
+        "share_pct": 0.013227172102499189,
+        "max_gflops": 72.6656
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,115,20,1),  v(64,115,20,1),  m(115,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.88,
+        "avg_us": 12.323333333333332,
+        "share_pct": 0.01322359525769051,
+        "max_gflops": 48.2623
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,149,20,1),  v(64,149,20,1),  m(149,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.88,
+        "avg_us": 12.323333333333332,
+        "share_pct": 0.01322359525769051,
+        "max_gflops": 62.3268
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,125,20,1),  v(64,125,20,1),  m(125,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.76,
+        "avg_us": 12.313333333333333,
+        "share_pct": 0.01321286472326447,
+        "max_gflops": 53.068
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,134,20,1),  v(64,134,20,1),  m(134,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.76,
+        "avg_us": 12.313333333333333,
+        "share_pct": 0.01321286472326447,
+        "max_gflops": 56.3284
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,181,20,1),  v(64,181,20,1),  m(181,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.76,
+        "avg_us": 12.313333333333333,
+        "share_pct": 0.01321286472326447,
+        "max_gflops": 77.0341
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,121,20,1),  v(64,121,20,1),  m(121,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.72,
+        "avg_us": 12.31,
+        "share_pct": 0.013209287878455789,
+        "max_gflops": 52.1043
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,176,20,1),  v(64,176,20,1),  m(176,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.72,
+        "avg_us": 12.31,
+        "share_pct": 0.013209287878455789,
+        "max_gflops": 73.4409
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,100,20,1),  v(64,100,20,1),  m(100,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.48,
+        "avg_us": 12.29,
+        "share_pct": 0.013187826809603708,
+        "max_gflops": 42.9891
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,119,20,1),  v(64,119,20,1),  m(119,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.44,
+        "avg_us": 12.286666666666667,
+        "share_pct": 0.013184249964795029,
+        "max_gflops": 50.9858
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,75,20,1),  v(64,75,20,1),  m(75,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.44,
+        "avg_us": 12.286666666666667,
+        "share_pct": 0.013184249964795029,
+        "max_gflops": 32.2148
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,72,20,1),  v(64,72,20,1),  m(72,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.35999999999999,
+        "avg_us": 12.28,
+        "share_pct": 0.013177096275177668,
+        "max_gflops": 30.6179
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,99,20,1),  v(64,99,20,1),  m(99,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.28,
+        "avg_us": 12.273333333333333,
+        "share_pct": 0.013169942585560307,
+        "max_gflops": 41.7873
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,78,20,1),  v(64,78,20,1),  m(78,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.2,
+        "avg_us": 12.266666666666666,
+        "share_pct": 0.013162788895942946,
+        "max_gflops": 33.9303
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,154,20,1),  v(64,154,20,1),  m(154,1,1,1)",
+        "dispatches": 12,
+        "total_us": 147.12,
+        "avg_us": 12.26,
+        "share_pct": 0.013155635206325587,
+        "max_gflops": 65.0025
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,116,20,1),  v(64,116,20,1),  m(116,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.84,
+        "avg_us": 12.236666666666666,
+        "share_pct": 0.013130597292664825,
+        "max_gflops": 49.7837
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,101,20,1),  v(64,101,20,1),  m(101,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.76,
+        "avg_us": 12.229999999999999,
+        "share_pct": 0.013123443603047465,
+        "max_gflops": 43.2375
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,67,20,1),  v(64,67,20,1),  m(67,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.56,
+        "avg_us": 12.213333333333333,
+        "share_pct": 0.013105559379004064,
+        "max_gflops": 28.4209
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,133,20,1),  v(64,133,20,1),  m(133,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.48,
+        "avg_us": 12.206666666666665,
+        "share_pct": 0.013098405689386704,
+        "max_gflops": 56.6052
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,155,20,1),  v(64,155,20,1),  m(155,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.48,
+        "avg_us": 12.206666666666665,
+        "share_pct": 0.013098405689386704,
+        "max_gflops": 65.5326
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,71,20,1),  v(64,71,20,1),  m(71,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.44,
+        "avg_us": 12.203333333333333,
+        "share_pct": 0.013094828844578023,
+        "max_gflops": 30.043
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,81,20,1),  v(64,81,20,1),  m(81,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.4,
+        "avg_us": 12.200000000000001,
+        "share_pct": 0.013091251999769345,
+        "max_gflops": 34.8212
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,91,20,1),  v(64,91,20,1),  m(91,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.4,
+        "avg_us": 12.200000000000001,
+        "share_pct": 0.013091251999769345,
+        "max_gflops": 38.3473
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,82,20,1),  v(64,82,20,1),  m(82,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.35999999999999,
+        "avg_us": 12.196666666666665,
+        "share_pct": 0.013087675154960662,
+        "max_gflops": 35.2807
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,102,20,1),  v(64,102,20,1),  m(102,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.32,
+        "avg_us": 12.193333333333333,
+        "share_pct": 0.013084098310151983,
+        "max_gflops": 43.5563
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,95,20,1),  v(64,95,20,1),  m(95,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.28,
+        "avg_us": 12.19,
+        "share_pct": 0.013080521465343303,
+        "max_gflops": 40.0329
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,103,20,1),  v(64,103,20,1),  m(103,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.28,
+        "avg_us": 12.19,
+        "share_pct": 0.013080521465343303,
+        "max_gflops": 44.1305
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,89,20,1),  v(64,89,20,1),  m(89,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.24,
+        "avg_us": 12.186666666666667,
+        "share_pct": 0.013076944620534625,
+        "max_gflops": 38.4216
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,122,20,1),  v(64,122,20,1),  m(122,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.04000000000002,
+        "avg_us": 12.170000000000002,
+        "share_pct": 0.013059060396491224,
+        "max_gflops": 51.6658
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,110,20,1),  v(64,110,20,1),  m(110,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.04,
+        "avg_us": 12.17,
+        "share_pct": 0.013059060396491221,
+        "max_gflops": 46.7774
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,96,20,1),  v(64,96,20,1),  m(96,1,1,1)",
+        "dispatches": 12,
+        "total_us": 146.04,
+        "avg_us": 12.17,
+        "share_pct": 0.013059060396491221,
+        "max_gflops": 40.5545
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,97,20,1),  v(64,97,20,1),  m(97,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.88,
+        "avg_us": 12.156666666666666,
+        "share_pct": 0.013044753017256501,
+        "max_gflops": 41.0107
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,93,20,1),  v(64,93,20,1),  m(93,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.88,
+        "avg_us": 12.156666666666666,
+        "share_pct": 0.013044753017256501,
+        "max_gflops": 39.2871
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,157,20,1),  v(64,157,20,1),  m(157,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.64,
+        "avg_us": 12.136666666666665,
+        "share_pct": 0.01302329194840442,
+        "max_gflops": 67.2669
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,94,20,1),  v(64,94,20,1),  m(94,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.64,
+        "avg_us": 12.136666666666665,
+        "share_pct": 0.01302329194840442,
+        "max_gflops": 39.7424
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,114,20,1),  v(64,114,20,1),  m(114,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.56,
+        "avg_us": 12.13,
+        "share_pct": 0.013016138258787061,
+        "max_gflops": 48.4784
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,76,20,1),  v(64,76,20,1),  m(76,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.48000000000002,
+        "avg_us": 12.123333333333335,
+        "share_pct": 0.013008984569169702,
+        "max_gflops": 32.6443
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,120,20,1),  v(64,120,20,1),  m(120,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.44,
+        "avg_us": 12.12,
+        "share_pct": 0.013005407724361021,
+        "max_gflops": 51.2427
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,73,20,1),  v(64,73,20,1),  m(73,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.44,
+        "avg_us": 12.12,
+        "share_pct": 0.013005407724361021,
+        "max_gflops": 30.9148
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,127,20,1),  v(64,127,20,1),  m(127,1,1,1)",
+        "dispatches": 12,
+        "total_us": 145.2,
+        "avg_us": 12.1,
+        "share_pct": 0.012983946655508938,
+        "max_gflops": 54.1867
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,86,20,1),  v(64,86,20,1),  m(86,1,1,1)",
+        "dispatches": 12,
+        "total_us": 144.96,
+        "avg_us": 12.08,
+        "share_pct": 0.01296248558665686,
+        "max_gflops": 37.1578
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,74,20,1),  v(64,74,20,1),  m(74,1,1,1)",
+        "dispatches": 12,
+        "total_us": 144.92000000000002,
+        "avg_us": 12.076666666666668,
+        "share_pct": 0.012958908741848178,
+        "max_gflops": 31.5997
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,68,20,1),  v(64,68,20,1),  m(68,1,1,1)",
+        "dispatches": 12,
+        "total_us": 144.8,
+        "avg_us": 12.066666666666668,
+        "share_pct": 0.012948178207422138,
+        "max_gflops": 29.3064
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,87,20,1),  v(64,87,20,1),  m(87,1,1,1)",
+        "dispatches": 12,
+        "total_us": 144.44,
+        "avg_us": 12.036666666666667,
+        "share_pct": 0.012915986604144017,
+        "max_gflops": 37.6216
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,106,20,1),  v(64,106,20,1),  m(106,1,1,1)",
+        "dispatches": 12,
+        "total_us": 144.44,
+        "avg_us": 12.036666666666667,
+        "share_pct": 0.012915986604144017,
+        "max_gflops": 45.6835
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,70,20,1),  v(64,70,20,1),  m(70,1,1,1)",
+        "dispatches": 12,
+        "total_us": 144.28,
+        "avg_us": 12.023333333333333,
+        "share_pct": 0.012901679224909295,
+        "max_gflops": 30.4244
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,80,20,1),  v(64,80,20,1),  m(80,1,1,1)",
+        "dispatches": 12,
+        "total_us": 144.04,
+        "avg_us": 12.003333333333332,
+        "share_pct": 0.012880218156057215,
+        "max_gflops": 34.4202
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,85,20,1),  v(64,85,20,1),  m(85,1,1,1)",
+        "dispatches": 12,
+        "total_us": 143.79999999999998,
+        "avg_us": 11.983333333333333,
+        "share_pct": 0.012858757087205134,
+        "max_gflops": 36.6639
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,83,20,1),  v(64,83,20,1),  m(83,1,1,1)",
+        "dispatches": 12,
+        "total_us": 143.44,
+        "avg_us": 11.953333333333333,
+        "share_pct": 0.012826565483927013,
+        "max_gflops": 36.1054
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,104,20,1),  v(64,104,20,1),  m(104,1,1,1)",
+        "dispatches": 12,
+        "total_us": 143.32,
+        "avg_us": 11.943333333333333,
+        "share_pct": 0.012815834949500973,
+        "max_gflops": 44.8215
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,88,20,1),  v(64,88,20,1),  m(88,1,1,1)",
+        "dispatches": 12,
+        "total_us": 142.88,
+        "avg_us": 11.906666666666666,
+        "share_pct": 0.012776489656605489,
+        "max_gflops": 38.3782
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,107,20,1),  v(64,107,20,1),  m(107,1,1,1)",
+        "dispatches": 12,
+        "total_us": 142.48000000000002,
+        "avg_us": 11.873333333333335,
+        "share_pct": 0.01274072120851869,
+        "max_gflops": 46.6644
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,192,20,1),  v(64,192,20,1),  m(192,1,1,1)",
+        "dispatches": 12,
+        "total_us": 131.48,
+        "avg_us": 10.956666666666665,
+        "share_pct": 0.011757088886131648,
+        "max_gflops": 91.3606
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,128,20,1),  v(64,128,20,1),  m(128,1,1,1)",
+        "dispatches": 12,
+        "total_us": 128.16,
+        "avg_us": 10.68,
+        "share_pct": 0.011460210767011196,
+        "max_gflops": 64.4405
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,43,20,1),  v(64,43,20,1),  m(43,1,1,1)",
+        "dispatches": 12,
+        "total_us": 101.36,
+        "avg_us": 8.446666666666667,
+        "share_pct": 0.009063724745195498,
+        "max_gflops": 26.2408
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,49,20,1),  v(64,49,20,1),  m(49,1,1,1)",
+        "dispatches": 12,
+        "total_us": 99.88,
+        "avg_us": 8.323333333333332,
+        "share_pct": 0.00893138148727433,
+        "max_gflops": 31.9592
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,40,20,1),  v(64,40,20,1),  m(40,1,1,1)",
+        "dispatches": 12,
+        "total_us": 99.4,
+        "avg_us": 8.283333333333333,
+        "share_pct": 0.008888459349570171,
+        "max_gflops": 25.5362
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,46,20,1),  v(64,46,20,1),  m(46,1,1,1)",
+        "dispatches": 12,
+        "total_us": 99.11999999999998,
+        "avg_us": 8.259999999999998,
+        "share_pct": 0.008863421435909407,
+        "max_gflops": 29.2935
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,41,20,1),  v(64,41,20,1),  m(41,1,1,1)",
+        "dispatches": 12,
+        "total_us": 98.24000000000001,
+        "avg_us": 8.186666666666667,
+        "share_pct": 0.008784730850118447,
+        "max_gflops": 27.369
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,56,20,1),  v(64,56,20,1),  m(56,1,1,1)",
+        "dispatches": 12,
+        "total_us": 97.52000000000001,
+        "avg_us": 8.126666666666667,
+        "share_pct": 0.008720347643562203,
+        "max_gflops": 37.3333
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,48,20,1),  v(64,48,20,1),  m(48,1,1,1)",
+        "dispatches": 12,
+        "total_us": 97.47999999999999,
+        "avg_us": 8.123333333333333,
+        "share_pct": 0.008716770798753522,
+        "max_gflops": 31.1878
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,44,20,1),  v(64,44,20,1),  m(44,1,1,1)",
+        "dispatches": 12,
+        "total_us": 97.19999999999999,
+        "avg_us": 8.1,
+        "share_pct": 0.00869173288509276,
+        "max_gflops": 28.5888
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,61,20,1),  v(64,61,20,1),  m(61,1,1,1)",
+        "dispatches": 12,
+        "total_us": 97.16,
+        "avg_us": 8.096666666666666,
+        "share_pct": 0.008688156040284082,
+        "max_gflops": 40.561
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,35,20,1),  v(64,35,20,1),  m(35,1,1,1)",
+        "dispatches": 12,
+        "total_us": 97.12,
+        "avg_us": 8.093333333333334,
+        "share_pct": 0.008684579195475401,
+        "max_gflops": 23.2124
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,42,20,1),  v(64,42,20,1),  m(42,1,1,1)",
+        "dispatches": 12,
+        "total_us": 96.6,
+        "avg_us": 8.049999999999999,
+        "share_pct": 0.008638080212962558,
+        "max_gflops": 27.2203
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,45,20,1),  v(64,45,20,1),  m(45,1,1,1)",
+        "dispatches": 12,
+        "total_us": 96.52,
+        "avg_us": 8.043333333333333,
+        "share_pct": 0.0086309265233452,
+        "max_gflops": 28.8722
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,52,20,1),  v(64,52,20,1),  m(52,1,1,1)",
+        "dispatches": 12,
+        "total_us": 95.96,
+        "avg_us": 7.996666666666666,
+        "share_pct": 0.008580850696023675,
+        "max_gflops": 35.2636
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,39,20,1),  v(64,39,20,1),  m(39,1,1,1)",
+        "dispatches": 12,
+        "total_us": 95.75999999999999,
+        "avg_us": 7.9799999999999995,
+        "share_pct": 0.008562966471980274,
+        "max_gflops": 25.7652
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,47,20,1),  v(64,47,20,1),  m(47,1,1,1)",
+        "dispatches": 12,
+        "total_us": 95.67999999999999,
+        "avg_us": 7.973333333333333,
+        "share_pct": 0.008555812782362915,
+        "max_gflops": 30.6158
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,38,20,1),  v(64,38,20,1),  m(38,1,1,1)",
+        "dispatches": 12,
+        "total_us": 95.44,
+        "avg_us": 7.953333333333333,
+        "share_pct": 0.008534351713510835,
+        "max_gflops": 25.1695
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,58,20,1),  v(64,58,20,1),  m(58,1,1,1)",
+        "dispatches": 12,
+        "total_us": 95.08000000000001,
+        "avg_us": 7.923333333333335,
+        "share_pct": 0.008502160110232715,
+        "max_gflops": 38.6164
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,59,20,1),  v(64,59,20,1),  m(59,1,1,1)",
+        "dispatches": 12,
+        "total_us": 95.03999999999999,
+        "avg_us": 7.919999999999999,
+        "share_pct": 0.008498583265424032,
+        "max_gflops": 39.1803
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,34,20,1),  v(64,34,20,1),  m(34,1,1,1)",
+        "dispatches": 12,
+        "total_us": 95.03999999999999,
+        "avg_us": 7.919999999999999,
+        "share_pct": 0.008498583265424032,
+        "max_gflops": 22.8752
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,60,20,1),  v(64,60,20,1),  m(60,1,1,1)",
+        "dispatches": 12,
+        "total_us": 94.96000000000001,
+        "avg_us": 7.913333333333334,
+        "share_pct": 0.008491429575806673,
+        "max_gflops": 40.0
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,23,20,1),  v(64,23,20,1),  m(23,1,1,1)",
+        "dispatches": 12,
+        "total_us": 94.6,
+        "avg_us": 7.883333333333333,
+        "share_pct": 0.00845923797252855,
+        "max_gflops": 15.1168
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,62,20,1),  v(64,62,20,1),  m(62,1,1,1)",
+        "dispatches": 12,
+        "total_us": 94.56,
+        "avg_us": 7.88,
+        "share_pct": 0.008455661127719873,
+        "max_gflops": 41.4413
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,50,20,1),  v(64,50,20,1),  m(50,1,1,1)",
+        "dispatches": 12,
+        "total_us": 94.44,
+        "avg_us": 7.87,
+        "share_pct": 0.00844493059329383,
+        "max_gflops": 34.5946
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,33,20,1),  v(64,33,20,1),  m(33,1,1,1)",
+        "dispatches": 12,
+        "total_us": 94.32,
+        "avg_us": 7.859999999999999,
+        "share_pct": 0.00843420005886779,
+        "max_gflops": 22.0863
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,24,20,1),  v(64,24,20,1),  m(24,1,1,1)",
+        "dispatches": 12,
+        "total_us": 94.28,
+        "avg_us": 7.8566666666666665,
+        "share_pct": 0.00843062321405911,
+        "max_gflops": 16.4498
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,37,20,1),  v(64,37,20,1),  m(37,1,1,1)",
+        "dispatches": 12,
+        "total_us": 93.88,
+        "avg_us": 7.823333333333333,
+        "share_pct": 0.008394854765972308,
+        "max_gflops": 24.3184
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,32,20,1),  v(64,32,20,1),  m(32,1,1,1)",
+        "dispatches": 12,
+        "total_us": 93.76,
+        "avg_us": 7.8133333333333335,
+        "share_pct": 0.008384124231546268,
+        "max_gflops": 21.9037
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,63,20,1),  v(64,63,20,1),  m(63,1,1,1)",
+        "dispatches": 12,
+        "total_us": 93.28,
+        "avg_us": 7.773333333333333,
+        "share_pct": 0.008341202093842107,
+        "max_gflops": 43.4132
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,55,20,1),  v(64,55,20,1),  m(55,1,1,1)",
+        "dispatches": 12,
+        "total_us": 93.24,
+        "avg_us": 7.77,
+        "share_pct": 0.008337625249033425,
+        "max_gflops": 36.4767
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,57,20,1),  v(64,57,20,1),  m(57,1,1,1)",
+        "dispatches": 12,
+        "total_us": 92.88,
+        "avg_us": 7.739999999999999,
+        "share_pct": 0.008305433645755304,
+        "max_gflops": 38.5013
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,64,20,1),  v(64,64,20,1),  m(64,1,1,1)",
+        "dispatches": 12,
+        "total_us": 92.8,
+        "avg_us": 7.733333333333333,
+        "share_pct": 0.008298279956137945,
+        "max_gflops": 43.8661
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,36,20,1),  v(64,36,20,1),  m(36,1,1,1)",
+        "dispatches": 12,
+        "total_us": 92.8,
+        "avg_us": 7.733333333333333,
+        "share_pct": 0.008298279956137945,
+        "max_gflops": 24.2526
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,21,20,1),  v(64,21,20,1),  m(21,1,1,1)",
+        "dispatches": 12,
+        "total_us": 92.16,
+        "avg_us": 7.68,
+        "share_pct": 0.008241050439199062,
+        "max_gflops": 14.7086
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,51,20,1),  v(64,51,20,1),  m(51,1,1,1)",
+        "dispatches": 12,
+        "total_us": 91.76,
+        "avg_us": 7.646666666666667,
+        "share_pct": 0.008205281991112262,
+        "max_gflops": 35.2865
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,28,20,1),  v(64,28,20,1),  m(28,1,1,1)",
+        "dispatches": 12,
+        "total_us": 91.6,
+        "avg_us": 7.633333333333333,
+        "share_pct": 0.00819097461187754,
+        "max_gflops": 19.8835
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,22,20,1),  v(64,22,20,1),  m(22,1,1,1)",
+        "dispatches": 12,
+        "total_us": 91.32,
+        "avg_us": 7.609999999999999,
+        "share_pct": 0.008165936698216778,
+        "max_gflops": 16.4198
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,54,20,1),  v(64,54,20,1),  m(54,1,1,1)",
+        "dispatches": 12,
+        "total_us": 91.28,
+        "avg_us": 7.6066666666666665,
+        "share_pct": 0.0081623598534081,
+        "max_gflops": 37.3622
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,31,20,1),  v(64,31,20,1),  m(31,1,1,1)",
+        "dispatches": 12,
+        "total_us": 90.80000000000001,
+        "avg_us": 7.566666666666667,
+        "share_pct": 0.008119437715703939,
+        "max_gflops": 21.1345
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,25,20,1),  v(64,25,20,1),  m(25,1,1,1)",
+        "dispatches": 12,
+        "total_us": 90.56,
+        "avg_us": 7.546666666666667,
+        "share_pct": 0.008097976646851857,
+        "max_gflops": 17.5824
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,53,20,1),  v(64,53,20,1),  m(53,1,1,1)",
+        "dispatches": 12,
+        "total_us": 90.48,
+        "avg_us": 7.54,
+        "share_pct": 0.008090822957234498,
+        "max_gflops": 36.7199
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,27,20,1),  v(64,27,20,1),  m(27,1,1,1)",
+        "dispatches": 12,
+        "total_us": 89.56,
+        "avg_us": 7.463333333333334,
+        "share_pct": 0.008008555526634853,
+        "max_gflops": 19.2
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,29,20,1),  v(64,29,20,1),  m(29,1,1,1)",
+        "dispatches": 12,
+        "total_us": 89.56,
+        "avg_us": 7.463333333333334,
+        "share_pct": 0.008008555526634853,
+        "max_gflops": 20.9422
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,20,20,1),  v(64,20,20,1),  m(20,1,1,1)",
+        "dispatches": 12,
+        "total_us": 89.56,
+        "avg_us": 7.463333333333334,
+        "share_pct": 0.008008555526634853,
+        "max_gflops": 14.7977
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,30,20,1),  v(64,30,20,1),  m(30,1,1,1)",
+        "dispatches": 12,
+        "total_us": 89.32,
+        "avg_us": 7.4433333333333325,
+        "share_pct": 0.007987094457782772,
+        "max_gflops": 20.9264
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,26,20,1),  v(64,26,20,1),  m(26,1,1,1)",
+        "dispatches": 12,
+        "total_us": 84.92,
+        "avg_us": 7.076666666666667,
+        "share_pct": 0.007593641528827955,
+        "max_gflops": 19.8984
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,19,20,1),  v(64,19,20,1),  m(19,1,1,1)",
+        "dispatches": 12,
+        "total_us": 83.47999999999999,
+        "avg_us": 6.956666666666666,
+        "share_pct": 0.00746487511571547,
+        "max_gflops": 16.0
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,18,20,1),  v(64,18,20,1),  m(18,1,1,1)",
+        "dispatches": 12,
+        "total_us": 80.44,
+        "avg_us": 6.703333333333333,
+        "share_pct": 0.007193034910255779,
+        "max_gflops": 15.133
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,17,20,1),  v(64,17,20,1),  m(17,1,1,1)",
+        "dispatches": 12,
+        "total_us": 80.04,
+        "avg_us": 6.670000000000001,
+        "share_pct": 0.007157266462168978,
+        "max_gflops": 15.0069
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,13,20,1),  v(64,13,20,1),  m(13,1,1,1)",
+        "dispatches": 12,
+        "total_us": 75.36,
+        "avg_us": 6.28,
+        "share_pct": 0.006738775619553401,
+        "max_gflops": 12.2353
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,10,20,1),  v(64,10,20,1),  m(10,1,1,1)",
+        "dispatches": 12,
+        "total_us": 74.6,
+        "avg_us": 6.216666666666666,
+        "share_pct": 0.006670815568188477,
+        "max_gflops": 9.67864
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,16,20,1),  v(64,16,20,1),  m(16,1,1,1)",
+        "dispatches": 12,
+        "total_us": 73.75999999999999,
+        "avg_us": 6.146666666666666,
+        "share_pct": 0.006595701827206193,
+        "max_gflops": 14.4735
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,15,20,1),  v(64,15,20,1),  m(15,1,1,1)",
+        "dispatches": 12,
+        "total_us": 73.64,
+        "avg_us": 6.136666666666667,
+        "share_pct": 0.006584971292780154,
+        "max_gflops": 13.6412
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,12,20,1),  v(64,12,20,1),  m(12,1,1,1)",
+        "dispatches": 12,
+        "total_us": 73.0,
+        "avg_us": 6.083333333333333,
+        "share_pct": 0.006527741775841271,
+        "max_gflops": 11.6144
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,11,20,1),  v(64,11,20,1),  m(11,1,1,1)",
+        "dispatches": 12,
+        "total_us": 71.76,
+        "avg_us": 5.98,
+        "share_pct": 0.006416859586772188,
+        "max_gflops": 10.6465
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,14,20,1),  v(64,14,20,1),  m(14,1,1,1)",
+        "dispatches": 12,
+        "total_us": 71.28,
+        "avg_us": 5.94,
+        "share_pct": 0.0063739374490680255,
+        "max_gflops": 13.6794
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,9,20,1),  v(64,9,20,1),  m(9,1,1,1)",
+        "dispatches": 12,
+        "total_us": 68.88,
+        "avg_us": 5.739999999999999,
+        "share_pct": 0.006159326760547215,
+        "max_gflops": 8.86154
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,8,20,1),  v(64,8,20,1),  m(8,1,1,1)",
+        "dispatches": 12,
+        "total_us": 67.75999999999999,
+        "avg_us": 5.646666666666666,
+        "share_pct": 0.006059175105904171,
+        "max_gflops": 7.81679
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,1,20,1),  v(64,1,20,1),  m(1,1,1,1)",
+        "dispatches": 12,
+        "total_us": 65.72,
+        "avg_us": 5.476666666666667,
+        "share_pct": 0.005876756020661484,
+        "max_gflops": 0.958801
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,5,20,1),  v(64,5,20,1),  m(5,1,1,1)",
+        "dispatches": 12,
+        "total_us": 63.88,
+        "avg_us": 5.323333333333333,
+        "share_pct": 0.005712221159462198,
+        "max_gflops": 4.95164
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,2,20,1),  v(64,2,20,1),  m(2,1,1,1)",
+        "dispatches": 12,
+        "total_us": 63.519999999999996,
+        "avg_us": 5.293333333333333,
+        "share_pct": 0.005680029556184076,
+        "max_gflops": 2.00784
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,7,20,1),  v(64,7,20,1),  m(7,1,1,1)",
+        "dispatches": 12,
+        "total_us": 63.2,
+        "avg_us": 5.266666666666667,
+        "share_pct": 0.005651414797714635,
+        "max_gflops": 7.13944
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,6,20,1),  v(64,6,20,1),  m(6,1,1,1)",
+        "dispatches": 12,
+        "total_us": 62.76,
+        "avg_us": 5.2299999999999995,
+        "share_pct": 0.005612069504819153,
+        "max_gflops": 6.13174
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,4,20,1),  v(64,4,20,1),  m(4,1,1,1)",
+        "dispatches": 12,
+        "total_us": 62.6,
+        "avg_us": 5.216666666666667,
+        "share_pct": 0.0055977621255844335,
+        "max_gflops": 4.08782
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(64,20,1,1),  q(64,1,20,1),  k(64,3,20,1),  v(64,3,20,1),  m(3,1,1,1)",
+        "dispatches": 12,
+        "total_us": 61.76,
+        "avg_us": 5.1466666666666665,
+        "share_pct": 0.005522648384602149,
+        "max_gflops": 3.03557
+      }
+    ],
+    "hints": [
+      "FLASH_ATTN_EXT is 19.3% of GPU time; run `vk-evolve sweep` on flash_attn.comp to test Wave32 and tile parameters."
+    ]
+  }
+}

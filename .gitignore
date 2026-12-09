@@ -5,6 +5,7 @@ __pycache__/
 venv/
 
 # Build & shader artifacts
+target/
 build/
 *.spv
 *.o

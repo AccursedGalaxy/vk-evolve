@@ -51,3 +51,18 @@ jobs:
             echo "$bad_files" >&2
             exit 1
           fi
+
+  rust-cli:
+    name: Rust CLI (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build & test vk-evolve
+        run: cargo test --locked

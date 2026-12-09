@@ -1,6 +1,6 @@
 # STATUS — `vk-evolve`
 
-- **state:** lab / Option A end-to-end verified (`llama-bench` on Qwen2.5-3B Q4_K_M: +11.4–11.8% at `pp4096`, +18.2–19.1% at `pp8192` for F16 & Q8_0 KV; `FLASH_ATTN_EXT` 1.76x–2.20x; 345/345 tests passing; `Q_IN_REGS` guard tightened for upstream)
+- **state:** lab / Option A upstreamed (`ggml-org/llama.cpp#34153`); Option B Whisper decoder verified (`base.en` Decode 1.43x / Batchd 1.52x / Total 1.39x; `large-v3-turbo-q5_0` Decode 1.26x / Batchd 1.27x / Total 1.23x; 0 Vulkan validation errors, 14/14 ctest)
 - **summary:** Evolutionary compute-shader tuner for `ggml-vulkan` on consumer GPUs (starting with AMD RDNA 2 / `gfx1030`), targeting `whisper.cpp` first and `llama.cpp` second.
-- **next:** Commit the `llama-bench` results + `Q_IN_REGS` patch update, then submit the upstream PR to `ggml-org/llama.cpp` (with Robin's approval) or pivot to Option B Whisper decoder / Option C `vk-evolve` CLI tuner.
+- **next:** Review & commit Option B patches/results (`results/whisper-decoder-*`), check `ggml-org/llama.cpp#34153` CI/review, and decide whether to upstream Option B (`NORM_MUL_ADD` + batch-N `MUL_MAT_ADD` to `llama.cpp`; decoder scale removal to `whisper.cpp`) or start Option C (`vk-evolve` CLI tuner).
 - **hooks:** none

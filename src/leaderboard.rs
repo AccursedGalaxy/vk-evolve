@@ -6,6 +6,63 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const SCHEMA_VERSION: u32 = 1;
+pub const MAX_EXPORT_SIGNATURES: usize = 50;
+
+fn is_software_gpu(gpu: &DeviceReport) -> bool {
+    let lower_name = gpu.name.to_ascii_lowercase();
+    gpu.device_type == "CPU / Software"
+        || lower_name.contains("llvmpipe")
+        || lower_name.contains("swiftshader")
+}
+
+pub fn select_export_gpu(
+    devices: &[DeviceReport],
+    requested: Option<usize>,
+    visible_env: Option<&str>,
+) -> Result<Option<DeviceReport>, String> {
+    if let Some(idx) = requested {
+        return devices
+            .iter()
+            .find(|d| d.index == idx)
+            .cloned()
+            .map(Some)
+            .ok_or_else(|| {
+                format!(
+                    "GPU index {idx} not found ({} Vulkan devices detected; run `vk-evolve doctor` to list indices)",
+                    devices.len()
+                )
+            });
+    }
+
+    if let Some(env_val) = visible_env
+        && let Some(first) = env_val
+            .split(',')
+            .map(str::trim)
+            .find(|s| !s.is_empty())
+        && let Ok(idx) = first.parse::<usize>()
+        && let Some(dev) = devices.iter().find(|d| d.index == idx)
+    {
+        return Ok(Some(dev.clone()));
+    }
+
+    if let Some(discrete) = devices
+        .iter()
+        .find(|d| d.device_type == "Discrete GPU" && !is_software_gpu(d))
+    {
+        return Ok(Some(discrete.clone()));
+    }
+
+    if let Some(hw) = devices.iter().find(|d| !is_software_gpu(d)) {
+        return Ok(Some(hw.clone()));
+    }
+
+    Ok(devices.first().cloned())
+}
+
+pub fn trim_profile_for_export(mut profile: ProfileSummary) -> ProfileSummary {
+    profile.by_signature.truncate(MAX_EXPORT_SIGNATURES);
+    profile
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LeaderboardEntry {
@@ -477,5 +534,57 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("results/leaderboard");
         let entries = load_and_validate_dir(&dir).expect("checked-in leaderboard should be valid");
         assert!(!entries.is_empty());
+    }
+
+    #[test]
+    fn selects_export_gpu_with_precedence() {
+        let mut sw = sample_entry().gpu.unwrap();
+        sw.index = 0;
+        sw.name = "llvmpipe".to_string();
+        sw.device_type = "CPU / Software".to_string();
+
+        let mut igpu = sample_entry().gpu.unwrap();
+        igpu.index = 1;
+        igpu.name = "AMD Radeon Graphics".to_string();
+        igpu.device_type = "Integrated GPU".to_string();
+
+        let mut dgpu = sample_entry().gpu.unwrap();
+        dgpu.index = 2;
+        dgpu.name = "AMD Radeon RX 6800 XT".to_string();
+        dgpu.device_type = "Discrete GPU".to_string();
+
+        let devices = vec![sw, igpu, dgpu];
+
+        // Default prefers discrete hardware GPU over software/iGPU.
+        let picked = select_export_gpu(&devices, None, None).unwrap().unwrap();
+        assert_eq!(picked.index, 2);
+
+        // GGML_VK_VISIBLE_DEVICES overrides default auto-pick.
+        let picked = select_export_gpu(&devices, None, Some("1,2")).unwrap().unwrap();
+        assert_eq!(picked.index, 1);
+
+        // Explicit --gpu overrides env var.
+        let picked = select_export_gpu(&devices, Some(0), Some("1")).unwrap().unwrap();
+        assert_eq!(picked.index, 0);
+
+        // Out-of-range --gpu fails clearly.
+        assert!(select_export_gpu(&devices, Some(9), None).is_err());
+    }
+
+    #[test]
+    fn trims_exported_signatures() {
+        let mut profile = sample_entry().profile;
+        for i in 0..80 {
+            profile.by_signature.push(OpAggregate {
+                name: format!("OP_{i}"),
+                dispatches: 1,
+                total_us: 10.0,
+                avg_us: 10.0,
+                share_pct: 0.1,
+                max_gflops: None,
+            });
+        }
+        let trimmed = trim_profile_for_export(profile);
+        assert_eq!(trimmed.by_signature.len(), MAX_EXPORT_SIGNATURES);
     }
 }

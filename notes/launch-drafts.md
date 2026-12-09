@@ -4,7 +4,7 @@ Checked on 2026-12-09.
 
 ## Upstream PR status
 
-- `ggml-org/llama.cpp#34153` (OPEN): no human review yet. `ggml-gh-bot` flagged one hard-wrapped comment at `ggml/src/ggml-vulkan/ggml-vulkan.cpp:1355` (unwrap that comment to clear the check).
+- `ggml-org/llama.cpp#34153` (OPEN): no human review yet (`ggml-gh-bot` comment nit already fixed in `7cc053d7`).
 - `ggml-org/whisper.cpp#4244` (OPEN): no comments or reviews yet.
 - `ggml-org/llama.cpp` Discussion #10879: posted RDNA 2 #34153 baseline/PR comparison and profile invite at https://github.com/ggml-org/llama.cpp/discussions/10879#discussioncomment-20248597.
 

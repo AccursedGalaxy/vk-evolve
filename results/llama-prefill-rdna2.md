@@ -7,7 +7,7 @@
 - CPU: AMD Ryzen 7 5800X (8c/16t)
 - Driver / Vulkan: Mesa 26.2.5-arch1.1, Vulkan API 1.4.354, `VK_LAYER_KHRONOS_validation 1.4.363`, `glslc 2026.4`
 - Kernel: Linux `7.2.8-9-omarchy`
-- `llama.cpp` base commit: `de96f03cdc2114d6f00a2eae251e8ec800957907`
+- `llama.cpp` base commit: `756aea708a097e27c1aa437c4f1a2059c592ab8a` (rebased onto `master` after `#33784`; stock baseline numbers measured at `de96f03cdc2114d6f00a2eae251e8ec800957907`, with no RDNA 2 MMQ changes between those commits)
 - Patch: [`results/llama-prefill-rdna2.patch`](llama-prefill-rdna2.patch)
 
 ## Root causes found in stock `ggml-vulkan`
@@ -20,7 +20,7 @@
 ## Changes
 
 1. `ggml/src/ggml-vulkan/ggml-vulkan.cpp`:
-   - Enable `device->mul_mat_l_int` for discrete non-GCN AMD GPUs with `integer_dot_product` and without `coopmat_support`.
+   - Wire discrete non-GCN AMD GPUs with `integer_dot_product` and without `coopmat_support` into `ggml_vk_amd_large_tile_supported(device, type)` for the 14 integer-dot MMQ types (`Q2_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `MXFP4`, `IQ4_NL`, `IQ4_XS`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K`, `IQ3_S`), keeping `Q4_0` on the medium `64x64` tile.
    - Use `BLOCK_SIZE=256` large MMQ tiles on those GPUs: `128x64` (`WM=32, WN=32, WMITER=2, TM=2, TN=2, WARP=32`) for standard and IQ quants (keeps LDS at 27,648 bytes for 2 workgroups per CU and `sums` at 32 floats per thread) and `128x128` (`WM=32, WN=64, WMITER=1, TM=4, TN=2, WARP=32`) for K-quants (keeps `Q4_K` at 28,672 bytes LDS and 128 VGPRs).
    - Include `AMD_RDNA2` in `ggml_vk_guess_split_k`, and split `K` by 2 (`k >= 2048`) or 3 (`k >= 4096`) when `m_tiles * n_tiles` falls between `2/3` and `1` CU wave.
    - Update `ggml_vk_matmul_int_shmem_support` to account for `BK_STEP=2` on `Q5_K` and `Q6_K`.
@@ -35,8 +35,8 @@
 
 All tests compared against the CPU reference backend with `val_errors=0` and `non_finite=0`:
 
-- `MUL_MAT` K-quants (`q2_K`, `q3_K`, `q4_K`, `q5_K`, `q6_K`): 378/378 passed.
-- `MUL_MAT` standard and IQ quants (`q4_0`, `q4_1`, `q5_0`, `q5_1`, `q8_0`, `iq4_xs`, `iq4_nl`, `iq3_s`, `mxfp4`): 704/704 passed.
+- `MUL_MAT` K-quants (`q2_K`, `q3_K`, `q4_K`, `q5_K`, `q6_K`): 381/381 passed.
+- `MUL_MAT` standard and IQ quants (`q2_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `q8_0`, `iq4_xs`, `iq4_nl`, `iq3_s`, `mxfp4`): 782/782 passed.
 - `MUL_MAT_ID` quantized (`q4_K`, `q5_K`, `q6_K`, `q8_0`, `iq4_xs`, `q4_0`): 434/434 passed.
 - End-to-end `llama-bench -p 512 -n 16 -r 1` on `qwen2.5-3b-instruct-q4_k_m.gguf`: 0 validation errors.
 
@@ -44,14 +44,14 @@ All tests compared against the CPU reference backend with `val_errors=0` and `no
 
 | Shape (`MUL_MAT`, `type_b=f32`, `m=4096, k=14336`) | Stock (us) | Stock (TFLOPS) | Patched (us) | Patched (TFLOPS) | Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `q4_K`, `n=512` | 2,516.20 | 23.90 | 2,159.71 | 27.84 | 1.16x (+16.5%) |
-| `q5_K`, `n=512` | 3,339.78 | 18.00 | 2,566.85 | 23.43 | 1.30x (+30.2%) |
-| `q6_K`, `n=512` | 3,383.19 | 17.77 | 2,709.88 | 22.19 | 1.25x (+24.9%) |
-| `q8_0`, `n=512` | 2,599.38 | 23.13 | 2,289.73 | 26.26 | 1.14x (+13.5%) |
-| `iq4_xs`, `n=512` | 2,436.96 | 24.67 | 2,209.10 | 27.22 | 1.10x (+10.3%) |
-| `q4_0`, `n=512` | 2,104.90 | 28.57 | 2,130.16 | 28.23 | 0.99x (-1.2%) |
-| `q4_K`, `n=16` | 450.73 | 4.17 | 205.15 | 9.16 | 2.20x (+119.7%) |
-| `q4_K`, `n=32` | 459.60 | 8.18 | 225.64 | 16.65 | 2.04x (+103.5%) |
+| `q4_K`, `n=512` | 2,516.20 | 23.90 | 2,159.28 | 27.85 | 1.17x (+16.5%) |
+| `q5_K`, `n=512` | 3,339.78 | 18.00 | 2,564.49 | 23.45 | 1.30x (+30.2%) |
+| `q6_K`, `n=512` | 3,383.19 | 17.77 | 2,714.38 | 22.15 | 1.25x (+24.6%) |
+| `q8_0`, `n=512` | 2,599.38 | 23.13 | 2,291.82 | 26.24 | 1.13x (+13.4%) |
+| `iq4_xs`, `n=512` | 2,436.96 | 24.67 | 2,209.07 | 27.22 | 1.10x (+10.3%) |
+| `q4_0`, `n=512` | 2,104.90 | 28.57 | 2,101.47 | 28.61 | 1.00x (+0.2%) |
+| `q4_K`, `n=16` | 450.73 | 4.17 | 205.04 | 9.16 | 2.20x (+119.8%) |
+| `q4_K`, `n=32` | 459.60 | 8.18 | 225.67 | 16.65 | 2.04x (+103.7%) |
 
 ## End-to-end `llama-bench` results (`Qwen2.5-3B-Instruct Q4_K_M`, `Vulkan0`, `-fa 1`, `-r 3 --delay 1`)
 
@@ -59,10 +59,10 @@ Model: `qwen2.5-3b-instruct-q4_k_m.gguf` (1.95 GiB, 3.40 B params, 36 layers, `Q
 
 | Test | Stock (t/s) | Patched (t/s) | Gain |
 | --- | ---: | ---: | ---: |
-| `pp512` | 3692.10 ± 14.56 | 4225.22 ± 44.01 | +14.4% |
-| `pp2048` | 3373.89 ± 0.88 | 3798.21 ± 0.92 | +12.6% |
-| `pp4096` | 3048.99 ± 2.05 | 3398.89 ± 0.82 | +11.5% |
-| `tg128` | 173.59 ± 0.15 | 173.78 ± 0.12 | +0.1% |
+| `pp512` | 3692.10 ± 14.56 | 4229.31 ± 48.02 | +14.6% |
+| `pp2048` | 3373.89 ± 0.88 | 3800.32 ± 0.67 | +12.6% |
+| `pp4096` | 3048.99 ± 2.05 | 3401.00 ± 1.31 | +11.5% |
+| `tg128` | 173.59 ± 0.15 | 173.74 ± 0.15 | +0.1% |
 
 ## Reproduction commands
 
@@ -86,7 +86,7 @@ VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ./benchmarks/safe_gpu_run.sh --ti
   -p 'type_a=(q2_K|q3_K|q4_K|q5_K|q6_K),type_b=f32,'
 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ./benchmarks/safe_gpu_run.sh --timeout 45 --cooldown 2 -- \
   ./build/llama.cpp/build/bin/test-backend-ops test -b Vulkan0 -o MUL_MAT \
-  -p 'type_a=(q4_0|q4_1|q5_0|q5_1|q8_0|iq4_xs|iq4_nl|iq3_s|mxfp4),type_b=f32,'
+  -p 'type_a=(q2_0|q4_0|q4_1|q5_0|q5_1|q8_0|iq4_xs|iq4_nl|iq3_s|mxfp4),type_b=f32,'
 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ./benchmarks/safe_gpu_run.sh --timeout 45 --cooldown 2 -- \
   ./build/llama.cpp/build/bin/test-backend-ops test -b Vulkan0 -o MUL_MAT_ID \
   -p 'type_a=(q4_K|q5_K|q6_K|q8_0|iq4_xs|q4_0),type_b=f32,'

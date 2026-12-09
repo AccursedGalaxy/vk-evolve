@@ -1,24 +1,72 @@
 # vk-evolve
 
-Evolutionary Vulkan compute-shader optimization for `ggml-vulkan` (`whisper.cpp` & `llama.cpp`) on consumer GPUs (AMD RDNA, Intel Arc, handhelds).
+Vulkan diagnostics, bottleneck profiling, and shader tuning for `ggml-vulkan` (`whisper.cpp` and `llama.cpp`) on consumer GPUs.
 
-> **Status:** Early scaffold — establishing stock baselines and profiling bottlenecks before writing harness code.
+About 27% of PC GPUs are AMD Radeon or Intel Arc, alongside handhelds like the Steam Deck and ROG Ally and unified-memory APUs. On those systems, Vulkan is often the most practical backend for local inference, and the default shaders are frequently under-tuned.
 
-## Why
-Most automated GPU kernel optimization targets datacenter NVIDIA CUDA or Apple Metal. Consumer Vulkan GPUs — especially AMD RDNA 2 (`gfx1030`, no hardware cooperative matrix support) running `whisper.cpp` and `llama.cpp` via Mesa RADV — still leave significant performance on the table.
+## Proven results (AMD RX 6800 XT / RDNA 2, Mesa RADV)
 
-`vk-evolve` pairs evolutionary search with strict SPIR-V compilation, CPU-reference correctness verification, and real-hardware micro-benchmarking to discover faster, drop-in `ggml-vulkan` shaders.
+| Target | Optimization | Speedup | Status / proof |
+| --- | --- | --- | --- |
+| `llama.cpp` Flash Attention (`f16` / `q8_0`) | Wave32 scalar `Q_IN_REGS`, `exp2()`, and `fma()` | 1.76x to 2.20x op / +18 to 19% `pp8192` | Upstream [`ggml-org/llama.cpp#34153`](https://github.com/ggml-org/llama.cpp/pull/34153) · [Report](results/llama-flash-attn-rdna2.md) |
+| `whisper.cpp` decoder self-attention | Fold `Q`/`K` scale into `flash_attn_ext` | -3.8% to -5.4% Decode | Upstream [`ggml-org/whisper.cpp#4244`](https://github.com/ggml-org/whisper.cpp/pull/4244) · [Patch](results/whisper-decoder-graph-scale.patch) |
+| `whisper.cpp` full decoder (`base.en` and `large-v3-turbo-q5_0`) | Fused `NORM_MUL_ADD`, Batch-N `MUL_MAT_ADD`, `Q5_0` MMVQ bypass, and FA scale fold | 1.23x to 1.39x end-to-end (1.52x Batchd) | Verified (0 val errors, 14/14 ctest) · [Report](results/whisper-decoder-results.md) |
 
-## Layout
-- `benchmarks/` — Reproducible stock baseline scripts and profiling captures.
-- `harnesses/` — Isolated compile -> verify -> benchmark loops per shader target.
-- `results/` — Saved baseline vs. evolved benchmark reports and shader diffs.
-- `notes/` — Profiling notes, RDNA 2 / Vulkan architecture findings, and upstream PR drafts.
+## Quickstart
 
-## Roadmap
-1. Profile stock `whisper.cpp` (`ggml-vulkan`) on AMD RDNA 2 (`gfx1030`) and record baselines.
-2. Build a minimal compile -> verify -> benchmark harness for the top bottleneck shader.
-3. Run evolutionary search and validate real end-to-end speedups.
-4. Expand to `llama.cpp` non-CoopMat quantized prefill shaders (`Q4_K`, `IQ4`).
+Build the binary (no Vulkan SDK or Python needed):
 
-<!-- Suggested GitHub topics: vulkan, ggml, ggml-vulkan, whisper-cpp, llama-cpp, amd, rdna2, compute-shaders, glsl, spirv, openevolve -->
+```bash
+cargo build --release
+```
+
+### 1. Check your GPU (`doctor`)
+
+Reads your installed Vulkan driver (`libvulkan.so.1` or `vulkan-1.dll`) directly to report VRAM, ReBAR and 256 MiB BAR1 limits, subgroup sizes, `VK_KHR_cooperative_matrix`, and software-renderer fallbacks:
+
+```bash
+vk-evolve doctor
+```
+
+### 2. Find bottlenecks (`profile`)
+
+Runs a `whisper.cpp` or `llama.cpp` command with `GGML_VK_PERF_LOGGER=1` (or reads a saved log) and ranks op families by GPU time:
+
+```bash
+# Run live with cooldown pacing and export a leaderboard JSON
+vk-evolve profile \
+  --workload whisper-large-v3-turbo-q5_0 \
+  --export results/leaderboard/my-gpu.json \
+  -- whisper-cli -m models/ggml-large-v3-turbo-q5_0.bin -f samples/jfk.wav -t 8
+
+# Or analyze a saved GGML_VK_PERF_LOGGER=1 log
+vk-evolve profile --log runs/perf_bench_turbo_final.log
+```
+
+### 3. Verify and tune shaders (`eval` / `sweep`)
+
+Each shader candidate has to compile to SPIR-V, pass Vulkan validation (`val_errors=0`) with zero NaN or Inf values, and match the FP64 CPU reference before its timing counts:
+
+```bash
+# Evaluate a candidate flash_attn.comp
+vk-evolve eval path/to/flash_attn.comp
+
+# Sweep Wave32/Wave64 and tile configs with cooldown pacing
+vk-evolve sweep --shape llama128 --cooldown 2
+```
+
+## Community GPU leaderboard
+
+If you have an AMD RX 6600/7800/9070, Steam Deck, Strix Halo, or Intel Arc, run `vk-evolve profile --export` and open a one-file PR in [`results/leaderboard/`](results/leaderboard/README.md).
+
+## Repository layout
+
+- `src/`: Rust CLI (`doctor`, `profile`, `eval`, `sweep`).
+- `harnesses/`: C++ Vulkan micro-benchmarks that compile, validate, verify against CPU reference, and time individual shaders.
+- `benchmarks/`: baseline scripts and the guarded GPU runner (`safe_gpu_run.sh`).
+- `results/`: upstream patches, benchmark reports, and community entries under `leaderboard/`.
+- `notes/`: hardware baselines and RDNA 2 / Vulkan notes.
+
+## Rules for every run
+
+No timing counts without `validation=on`, `val_errors=0`, `non_finite=0`, and a passing CPU-reference check. Micro-benchmark gains are confirmed end-to-end in `whisper.cpp` or `llama.cpp` before being reported. Sweeps and `test-backend-ops` runs use narrow shape filters and cooldown pacing to avoid GPU power spikes.

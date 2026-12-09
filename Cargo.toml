@@ -1,0 +1,15 @@
+[package]
+name = "vk-evolve"
+version = "0.1.0"
+edition = "2024"
+description = "Consumer-GPU Vulkan diagnostics, bottleneck profiling, and shader tuning for ggml-vulkan (whisper.cpp & llama.cpp)"
+license = "MIT"
+repository = "https://github.com/AccursedGalaxy/vk-evolve"
+keywords = ["vulkan", "ggml", "llama-cpp", "whisper-cpp", "gpu"]
+categories = ["command-line-utilities", "hardware-support"]
+
+[dependencies]
+ash = "0.38"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

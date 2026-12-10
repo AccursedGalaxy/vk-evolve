@@ -10,6 +10,7 @@ pub const BENCH_SCHEMA_VERSION: u32 = 2;
 pub const MAX_EXPORT_SIGNATURES: usize = 50;
 pub const STANDARD_BENCH_WORKLOAD: &str = "llama-qwen2.5-3b-q4_k_m";
 pub const STANDARD_MODEL_N_PARAMS: u64 = 3_397_103_616;
+pub const STANDARD_MODEL_SIZE_BYTES: u64 = 2_098_976_768;
 pub const STANDARD_MIN_SAMPLES: usize = 3;
 const REQUIRED_STANDARD_TESTS: [(u32, u32, u32, &str); 4] = [
     (512, 0, 0, "pp512"),
@@ -396,12 +397,14 @@ fn validate_bench_summary(workload: &str, bench: &LlamaBenchSummary, errors: &mu
     if workload == STANDARD_BENCH_WORKLOAD {
         let model_lower = bench.model_type.to_ascii_lowercase();
         if bench.model_n_params != STANDARD_MODEL_N_PARAMS
+            || bench.model_size_bytes != STANDARD_MODEL_SIZE_BYTES
             || !model_lower.contains("qwen2")
             || !model_lower.contains("q4_k")
+            || !model_lower.contains("medium")
         {
             errors.push(format!(
-                "standard workload '{STANDARD_BENCH_WORKLOAD}' requires Qwen2.5-3B-Instruct Q4_K_M (n_params={STANDARD_MODEL_N_PARAMS}); got '{}' (n_params={})",
-                bench.model_type, bench.model_n_params
+                "standard workload '{STANDARD_BENCH_WORKLOAD}' requires Qwen2.5-3B-Instruct Q4_K_M (n_params={STANDARD_MODEL_N_PARAMS}, size={STANDARD_MODEL_SIZE_BYTES}); got '{}' (n_params={}, size={})",
+                bench.model_type, bench.model_n_params, bench.model_size_bytes
             ));
         }
         if !bench.flash_attn {
@@ -901,6 +904,12 @@ mod tests {
         bad_model.bench.as_mut().unwrap().model_n_params = 1_500_000_000;
         let errs = validate_entry(&bad_model);
         assert!(errs.iter().any(|e| e.contains("Qwen2.5-3B-Instruct")));
+
+        let mut bad_quant = sample_v2_import_entry();
+        bad_quant.bench.as_mut().unwrap().model_type = "qwen2 3B Q4_K - Small".to_string();
+        bad_quant.bench.as_mut().unwrap().model_size_bytes = 1_900_000_000;
+        let errs = validate_entry(&bad_quant);
+        assert!(errs.iter().any(|e| e.contains("Qwen2.5-3B-Instruct Q4_K_M")));
 
         let mut bad_reps = sample_v2_import_entry();
         bad_reps.bench.as_mut().unwrap().tests[0].samples = 1;

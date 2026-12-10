@@ -837,7 +837,16 @@ fn run_bench(args: BenchArgs) -> ExitCode {
             };
 
         let dev_arg = if args.gpu.is_some() || probe.devices.len() > 1 {
-            bench::resolve_llama_device_arg(&llama_bin, &selected_gpu.name)
+            match bench::resolve_llama_device_arg(&llama_bin, &selected_gpu.name) {
+                Some(dev) => Some(dev),
+                None => {
+                    eprintln!(
+                        "Could not map GPU '{}' to a llama-bench Vulkan device via `--list-devices`. Refusing to run across all devices; check `vk-evolve doctor` or pass `--gpu <index>`.",
+                        selected_gpu.name
+                    );
+                    return ExitCode::FAILURE;
+                }
+            }
         } else {
             None
         };

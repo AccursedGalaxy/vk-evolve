@@ -4,6 +4,7 @@
 
 - Date: 2026-12-09
 - GPU: AMD Radeon RX 6800 XT (RADV NAVI21 / `gfx1030`, 16 GB VRAM, 512 GB/s GDDR6 theoretical bandwidth, 128 MB Infinity Cache, Wave32/64, 64 KB LDS, no `VK_KHR_cooperative_matrix`)
+- GPU power / clocks: `power_dpm_force_performance_level=manual`, `pp_power_profile_mode=COMPUTE`, 1000 MHz VRAM clock (`pp_dpm_mclk` state 3)
 - CPU: AMD Ryzen 7 5800X (8c/16t)
 - Driver / Vulkan: Mesa 26.2.5-arch1.1, Vulkan API 1.4.354
 - `llama.cpp` commit: `756aea708a097e27c1aa437c4f1a2059c592ab8a` (stock, unpatched)
@@ -67,8 +68,8 @@ Compared to `f16` KV at `d=0`, `q8_0` KV adds 180 dispatches/token (+413.7 us GP
 
 1. `FLASH_ATTN_EXT` is only 3.9% of decode time at `d=0` (and 9.7% at `d=4096`), and PR #34153 only changes the `n_rows >= 64` prefill path, so Flash Attention changes barely move `tg128`.
 2. Clean wall-clock at `d=0` (`5,751.4 us/tok`) matches the GPU kernel timestamp sum (`5,747.1 us/tok`) within 4 us/tok. Host submission overhead is negligible; kernels and intra-command-buffer barriers saturate the GPU.
-3. `MUL_MAT_VEC` accounts for 85.2% of `f16` decode time (`4,899 us/tok`), with an uneven bandwidth profile across shapes. `lm_head` (`q6_K`) reaches 494.8 GB/s (96.6% of peak), setting the hardware ceiling. `gate`/`up` (`q4_K`, 38.3% of total time) runs at 414.7 GB/s, `down` (`q4_K`, 10.6%) drops to 373.5 GB/s (3.4 us slower than `gate`/`up` for the same 12.68 MB weight matrix), and `Q`/`O` (`q4_K`, 10.2%) runs at 289.8 GB/s.
-4. Small ops hit a ~2.2-2.5 us dispatch and barrier floor. 327 of 509 dispatches per token (`RMS_NORM_MUL`, `GLU`, `ROPE`, `ROPE_VIEW_SET_ROWS`, `SET_ROWS`, `K`/`V` MMV) each take 2.15-3.5 us, totaling ~1,012 us/tok (17.6%).
+3. `MUL_MAT_VEC` accounts for 85.2% of `f16` decode time (`4,899 us/tok`), with an uneven bandwidth profile across shapes. `lm_head` (`q6_K`) reaches 494.8 GB/s (96.6% of peak), setting the hardware ceiling. `gate`/`up` (`q4_K`, 38.3% of total time) runs at 414.7 GB/s, `down` (`q4_K`, 10.6%) drops to 373.5 GB/s (3.4 us slower than `gate`/`up` for the same 12.68 MB weight matrix), and `Q`/`O` (`q4_K`, 10.1% in `MUL_MAT_ADD`, 10.2% including layer 0 `Q`) runs at 289.8 GB/s.
+4. Small ops hit a ~2.2-2.5 us dispatch and barrier floor. 292 of 509 dispatches per token (`RMS_NORM_MUL`, `GLU`, `ROPE`, `ROPE_VIEW_SET_ROWS`, `SET_ROWS`, `K`/`V` MMV, `GET_ROWS` + `ADD`) each take 2.15-3.49 us, totaling 784.2 us/tok (13.6%).
 5. Setting `GGML_VK_DISABLE_MMVQ=1` (float dequant instead of `q8_1` MMVQ) on `f16` KV (`-p 0 -n 128 -d 0,4096 -r 3 --delay 1`) gives `173.75 ± 0.31 t/s` (`d=0`) and `161.64 ± 1.33 t/s` (`d=4096`), which is neutral against stock (`173.87` and `159.27 t/s`). Decode is bound by memory bandwidth and occupancy.
 
 ## Reproduction commands

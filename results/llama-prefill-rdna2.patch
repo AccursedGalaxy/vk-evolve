@@ -1,7 +1,7 @@
-diff --git c/ggml/src/ggml-vulkan/ggml-vulkan.cpp w/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 index 4c43086..d755771 100644
---- c/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-+++ w/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 @@ -1946,8 +1946,8 @@ static bool ggml_vk_matmul_int_shmem_support(const vk_device& device, const std:
  
      const uint32_t BM = warptile[1];
@@ -133,10 +133,10 @@ index 4c43086..d755771 100644
                         m_tiles * n_tiles > ctx->device->shader_core_count &&
                         m_tiles * n_tiles <= ctx->device->shader_core_count * 4 / 3) {
                  // two waves, the second one at most 1/3 full
-diff --git c/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp w/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp
 index bc55cbe..28abf3f 100644
---- c/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp
-+++ w/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq.comp
 @@ -239,7 +239,7 @@ void main() {
              [[unroll]] for (uint wsir = 0; wsir < WMITER; wsir++) {
                  [[unroll]] for (uint cr = 0; cr < TM; cr++) {
@@ -190,10 +190,10 @@ index bc55cbe..28abf3f 100644
                      }
  #endif // MUL_MAT_ID
                  }
-diff --git c/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl w/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl
 index 56784cf..b52a275 100644
---- c/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl
-+++ w/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_shmem_types.glsl
 @@ -92,12 +92,18 @@ struct block_a_cache {
  };
  #elif defined(DATA_A_Q5_K)

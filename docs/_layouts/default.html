@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% seo %}
+  <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="nav-inner">
+      <a class="brand" href="{{ '/' | relative_url }}">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>vk-evolve</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="{{ '/docs/ggml-vulkan-profiling.html' | relative_url }}">Profiling</a>
+        <a href="{{ '/docs/gpus/amd-rdna2.html' | relative_url }}">RDNA 2</a>
+        <a href="{{ '/docs/gpus/amd-rdna3.html' | relative_url }}">RDNA 3</a>
+        <a href="{{ '/docs/gpus/intel-arc-and-apus.html' | relative_url }}">Arc &amp; APUs</a>
+        <a href="{{ '/results/leaderboard/' | relative_url }}">Leaderboard</a>
+        <a href="{{ '/llms.txt' | relative_url }}" class="nav-pill">llms.txt</a>
+        <a href="https://github.com/AccursedGalaxy/vk-evolve" class="nav-gh">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <article class="content">
+      {{ content }}
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>vk-evolve · ggml-vulkan diagnostics, profiling, and verified shader patches</span>
+      <span>
+        <a href="{{ '/llms.txt' | relative_url }}">llms.txt</a> ·
+        <a href="https://github.com/AccursedGalaxy/vk-evolve/releases">Releases</a> ·
+        <a href="https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml">Submit GPU</a>
+      </span>
+    </div>
+  </footer>
+</body>
+</html>

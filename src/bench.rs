@@ -1,6 +1,7 @@
 use crate::leaderboard::{BenchTestResult, LlamaBenchSummary};
+use crate::vulkan::DeviceReport;
 use flate2::read::GzDecoder;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -710,6 +711,156 @@ pub fn run_llama_bench_perf_log(
     ))
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct BenchCompareRow {
+    pub test: String,
+    pub baseline_avg_ts: f64,
+    pub baseline_stddev_ts: f64,
+    pub candidate_avg_ts: f64,
+    pub candidate_stddev_ts: f64,
+    pub delta_ts: f64,
+    pub delta_pct: f64,
+    pub speedup: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BenchComparison {
+    pub os: String,
+    pub arch: String,
+    pub gpu: DeviceReport,
+    pub baseline_binary: String,
+    pub candidate_binary: String,
+    pub reps: u32,
+    pub delay_secs: u32,
+    pub baseline: LlamaBenchSummary,
+    pub candidate: LlamaBenchSummary,
+    pub rows: Vec<BenchCompareRow>,
+}
+
+pub fn compare_summaries(
+    baseline: &LlamaBenchSummary,
+    candidate: &LlamaBenchSummary,
+) -> Result<Vec<BenchCompareRow>, String> {
+    if baseline.tests.is_empty() || candidate.tests.is_empty() {
+        return Err("Cannot compare empty benchmark results".to_string());
+    }
+
+    let mut rows = Vec::with_capacity(baseline.tests.len());
+    for b in &baseline.tests {
+        let Some(c) = candidate.tests.iter().find(|t| t.test == b.test) else {
+            return Err(format!(
+                "Candidate benchmark output is missing test '{}'",
+                b.test
+            ));
+        };
+        if !b.avg_ts.is_finite() || b.avg_ts <= 0.0 {
+            return Err(format!(
+                "Baseline test '{}' has non-positive or invalid avg_ts ({})",
+                b.test, b.avg_ts
+            ));
+        }
+        if !c.avg_ts.is_finite() || c.avg_ts < 0.0 {
+            return Err(format!(
+                "Candidate test '{}' has invalid avg_ts ({})",
+                c.test, c.avg_ts
+            ));
+        }
+        let delta_ts = c.avg_ts - b.avg_ts;
+        let delta_pct = (delta_ts / b.avg_ts) * 100.0;
+        let speedup = c.avg_ts / b.avg_ts;
+        rows.push(BenchCompareRow {
+            test: b.test.clone(),
+            baseline_avg_ts: b.avg_ts,
+            baseline_stddev_ts: b.stddev_ts,
+            candidate_avg_ts: c.avg_ts,
+            candidate_stddev_ts: c.stddev_ts,
+            delta_ts,
+            delta_pct,
+            speedup,
+        });
+    }
+
+    for c in &candidate.tests {
+        if !baseline.tests.iter().any(|b| b.test == c.test) {
+            return Err(format!(
+                "Candidate benchmark output contains extra test '{}' not present in baseline",
+                c.test
+            ));
+        }
+    }
+
+    Ok(rows)
+}
+
+pub fn format_compare_markdown(comp: &BenchComparison) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    let _ = writeln!(out, "### Vulkan A/B Benchmark (`{}`)", comp.gpu.name);
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "- **OS / Driver:** `{}/{}` · `{}` `{}`",
+        comp.os, comp.arch, comp.gpu.driver_name, comp.gpu.driver_info
+    );
+    let _ = writeln!(
+        out,
+        "- **Model:** `{}` (`-fa {}`, `{}` KV, `-r {}`, `--delay {}`)",
+        comp.baseline.model_type,
+        if comp.baseline.flash_attn { 1 } else { 0 },
+        comp.baseline.type_k,
+        comp.reps,
+        comp.delay_secs
+    );
+    let _ = writeln!(
+        out,
+        "- **Baseline:** `{}` (build `{}`)",
+        comp.baseline.build_commit, comp.baseline.build_number
+    );
+    let _ = writeln!(
+        out,
+        "- **Candidate:** `{}` (build `{}`)",
+        comp.candidate.build_commit, comp.candidate.build_number
+    );
+    match (&comp.baseline.power_profile, &comp.candidate.power_profile) {
+        (Some(b), Some(c)) if b == c => {
+            let _ = writeln!(out, "- **Power profile:** `{b}`");
+        }
+        (Some(b), Some(c)) => {
+            let _ = writeln!(
+                out,
+                "- **Power profile:** baseline `{b}`, candidate `{c}` (changed between runs)"
+            );
+        }
+        (Some(b), None) => {
+            let _ = writeln!(out, "- **Power profile:** baseline `{b}`, candidate unknown");
+        }
+        (None, Some(c)) => {
+            let _ = writeln!(out, "- **Power profile:** baseline unknown, candidate `{c}`");
+        }
+        (None, None) => {}
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "| Test | Baseline (t/s) | Candidate (t/s) | Delta | Speedup |"
+    );
+    let _ = writeln!(out, "| --- | ---: | ---: | ---: | ---: |");
+    for r in &comp.rows {
+        let _ = writeln!(
+            out,
+            "| `{}` | {:.2} ± {:.2} | {:.2} ± {:.2} | {:+.2}% | {:.2}x |",
+            r.test,
+            r.baseline_avg_ts,
+            r.baseline_stddev_ts,
+            r.candidate_avg_ts,
+            r.candidate_stddev_ts,
+            r.delta_pct,
+            r.speedup
+        );
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -812,5 +963,119 @@ Available devices:
         assert!(validate_relative_symlink(Path::new("libllama.so.1.1.1")).is_ok());
         assert!(validate_relative_symlink(Path::new("../libevil.so")).is_err());
         assert!(validate_relative_symlink(Path::new("/usr/lib/libc.so")).is_err());
+    }
+
+    fn sample_gpu() -> DeviceReport {
+        DeviceReport {
+            index: 0,
+            name: "AMD Radeon RX 6800 XT (RADV NAVI21)".to_string(),
+            vendor: "AMD".to_string(),
+            vendor_id: 0x1002,
+            device_id: 0x73bf,
+            device_type: "discrete".to_string(),
+            api_version: "1.4.341".to_string(),
+            driver_name: "radv".to_string(),
+            driver_info: "Mesa 26.2.5".to_string(),
+            vram_mib: 16384,
+            host_visible_vram_mib: 16384,
+            uma: false,
+            rebar: true,
+            bar1_trap: false,
+            subgroup_size: 64,
+            min_subgroup_size: 32,
+            max_subgroup_size: 64,
+            shared_memory_bytes: 65536,
+            fp16: true,
+            int_dot: true,
+            coopmat: false,
+            warnings: vec![],
+            tips: vec![],
+        }
+    }
+
+    #[test]
+    fn compares_matching_summaries_and_formats_markdown() {
+        let baseline = parse_llama_bench_json(
+            SAMPLE_JSON,
+            "vk-evolve-bench",
+            Some("auto / BOOTUP_DEFAULT".to_string()),
+        )
+        .expect("baseline parse");
+        let mut candidate = baseline.clone();
+        candidate.build_commit = "patched1".to_string();
+        candidate.tests[0].avg_ts = 4000.0;
+        candidate.tests[1].avg_ts = 166.0;
+
+        let rows = compare_summaries(&baseline, &candidate).expect("compare should succeed");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].test, "pp512");
+        assert!((rows[0].delta_ts - (4000.0 - 3631.85)).abs() < 1e-6);
+        assert!((rows[0].delta_pct - ((4000.0 - 3631.85) / 3631.85 * 100.0)).abs() < 1e-6);
+        assert!((rows[0].speedup - (4000.0 / 3631.85)).abs() < 1e-6);
+
+        let comp = BenchComparison {
+            os: "linux".to_string(),
+            arch: "x86_64".to_string(),
+            gpu: sample_gpu(),
+            baseline_binary: "stock/llama-bench".to_string(),
+            candidate_binary: "patched/llama-bench".to_string(),
+            reps: 3,
+            delay_secs: 1,
+            baseline,
+            candidate,
+            rows,
+        };
+        let md = format_compare_markdown(&comp);
+        assert!(md.contains("### Vulkan A/B Benchmark (`AMD Radeon RX 6800 XT (RADV NAVI21)`)"));
+        assert!(md.contains("- **Baseline:** `efa8709` (build `13132`)"));
+        assert!(md.contains("- **Candidate:** `patched1` (build `13132`)"));
+        assert!(md.contains("- **Power profile:** `auto / BOOTUP_DEFAULT`"));
+        assert!(md.contains("| `pp512` | 3631.85 ± 10.20 | 4000.00 ± 10.20 | +10.14% | 1.10x |"));
+        assert!(md.contains("| `tg128@d4096` | 157.22 ± 0.40 | 166.00 ± 0.40 | +5.58% | 1.06x |"));
+    }
+
+    #[test]
+    fn compare_rejects_mismatched_or_zero_baseline_tests() {
+        let baseline = parse_llama_bench_json(SAMPLE_JSON, "vk-evolve-bench", None).unwrap();
+        let mut missing = baseline.clone();
+        missing.tests.pop();
+        assert!(compare_summaries(&baseline, &missing).is_err());
+
+        let mut extra = baseline.clone();
+        let mut extra_row = extra.tests[0].clone();
+        extra_row.test = "pp4096".to_string();
+        extra.tests.push(extra_row);
+        assert!(compare_summaries(&baseline, &extra).is_err());
+
+        let mut zero_base = baseline.clone();
+        zero_base.tests[0].avg_ts = 0.0;
+        assert!(compare_summaries(&zero_base, &baseline).is_err());
+    }
+
+    #[test]
+    fn format_compare_markdown_flags_power_profile_drift() {
+        let baseline = parse_llama_bench_json(
+            SAMPLE_JSON,
+            "vk-evolve-bench",
+            Some("auto / BOOTUP_DEFAULT".to_string()),
+        )
+        .unwrap();
+        let mut candidate = baseline.clone();
+        candidate.power_profile = Some("manual / COMPUTE".to_string());
+        let rows = compare_summaries(&baseline, &candidate).unwrap();
+        let comp = BenchComparison {
+            os: "linux".to_string(),
+            arch: "x86_64".to_string(),
+            gpu: sample_gpu(),
+            baseline_binary: "a".to_string(),
+            candidate_binary: "b".to_string(),
+            reps: 3,
+            delay_secs: 1,
+            baseline,
+            candidate,
+            rows,
+        };
+        let md = format_compare_markdown(&comp);
+        assert!(md.contains("changed between runs"));
     }
 }

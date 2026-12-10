@@ -25,18 +25,51 @@ if [ $# -eq 0 ]; then
   exit 2
 fi
 
-# Block unfiltered llama.cpp test-backend-ops runs (200+ back-to-back GPU torture shapes).
+# Block dangerous llama.cpp test-backend-ops modes and unfiltered runs.
 cmd_base="$(basename "$1")"
-if [ "$cmd_base" = "test-backend-ops" ]; then
+if [ "$cmd_base" = "test-backend-ops" ] || [ "$cmd_base" = "test-backend-ops.real" ]; then
+  has_op_filter=0
   has_param_filter=0
-  for arg in "$@"; do
+  param_val=""
+  expect_val=""
+  for arg in "${@:2}"; do
+    if [ -n "$expect_val" ]; then
+      if [ "$expect_val" = "p" ]; then
+        param_val="$arg"
+      fi
+      expect_val=""
+      continue
+    fi
     case "$arg" in
-      -p|-p=*|--params|--params=*) has_param_filter=1 ;;
+      perf|grad)
+        echo "REFUSED: test-backend-ops $arg runs sustained max-power GPU bursts that can trip PSU OCP." >&2
+        echo "Use llama-bench (--delay 1) or a standalone micro-harness for timing instead." >&2
+        exit 2
+        ;;
+      -o|--op)
+        has_op_filter=1
+        expect_val="o"
+        ;;
+      -o=*|--op=*)
+        has_op_filter=1
+        ;;
+      -p|--params)
+        has_param_filter=1
+        expect_val="p"
+        ;;
+      -p=*|--params=*)
+        has_param_filter=1
+        param_val="${arg#*=}"
+        ;;
     esac
   done
-  if [ "$has_param_filter" -eq 0 ]; then
-    echo "REFUSED: test-backend-ops without -p '<regex>' runs 200+ unfiltered GPU shapes and can hard-crash the host." >&2
-    echo "Pass a narrow -p filter (e.g. -p 'hsk=128,hsv=128,.*kv=4096')." >&2
+  if [ "$has_op_filter" -eq 0 ]; then
+    echo "REFUSED: test-backend-ops requires an explicit -o <OP> filter." >&2
+    exit 2
+  fi
+  if [ "$has_param_filter" -eq 0 ] || [ -z "$param_val" ] || [ "$param_val" = "." ] || [ "$param_val" = ".*" ] || [ "$param_val" = ".+" ] || [ "$param_val" = "*" ]; then
+    echo "REFUSED: test-backend-ops requires a narrow -p '<regex>' shape filter (3-5 shapes max)." >&2
+    echo "Example: -o FLASH_ATTN_EXT -p 'hsk=128,hsv=128,.*kv=4096'" >&2
     exit 2
   fi
 fi
@@ -67,7 +100,7 @@ if [ "$start_c" -ge "$MAX_START_C" ]; then
   exit 1
 fi
 
-"$@" &
+SAFE_GPU_RUN_ACTIVE=1 "$@" &
 CHILD_PID=$!
 
 cleanup() {

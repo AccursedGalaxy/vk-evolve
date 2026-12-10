@@ -105,9 +105,17 @@ vk-evolve sweep --shape llama128 --cooldown 2
 
 If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix Halo, or Intel Arc GPU, run stock `llama-bench` (or `vk-evolve bench`) and submit the JSON through the [Benchmark Submission issue form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) or a PR in [`results/leaderboard/`](results/leaderboard/README.md).
 
+## Guides and agent index
+
+- [ggml-vulkan profiling handbook](docs/ggml-vulkan-profiling.md): `GGML_VK_PERF_LOGGER=1`, op-to-shader mapping, `RADV_DEBUG=shaderstats`, and safe validation.
+- GPU guides: [AMD RDNA 2](docs/gpus/amd-rdna2.md), [AMD RDNA 3](docs/gpus/amd-rdna3.md), [Intel Arc and AMD APUs](docs/gpus/intel-arc-and-apus.md).
+- Machine-readable index and reusable coding-agent skill: [`llms.txt`](llms.txt) and [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md).
+
 ## Repository layout
 
 - `src/`: Rust CLI (`doctor`, `bench`, `profile`, `eval`, `sweep`, `leaderboard`).
+- `docs/`: profiling handbook, per-GPU guides, and GitHub Pages config.
+- `skills/`: installable agent skill (`skills/vk-evolve/SKILL.md`).
 - `harnesses/`: C++ Vulkan micro-benchmarks that compile, validate, verify against CPU reference, and time individual shaders.
 - `benchmarks/`: baseline scripts and the guarded GPU runner (`safe_gpu_run.sh`).
 - `results/`: upstream patches, benchmark reports, and community entries under `leaderboard/`.

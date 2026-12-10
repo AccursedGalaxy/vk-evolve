@@ -1,3 +1,4 @@
+mod bench;
 mod harness;
 mod leaderboard;
 mod perf_log;
@@ -30,6 +31,9 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+
+    /// Run the standard llama.cpp Vulkan benchmark (or import stock llama-bench JSON)
+    Bench(BenchArgs),
 
     /// Profile a ggml-vulkan workload (or parse an existing GGML_VK_PERF_LOGGER=1 log)
     Profile(ProfileArgs),
@@ -79,6 +83,81 @@ enum Commands {
         #[command(subcommand)]
         action: LeaderboardAction,
     },
+}
+
+#[derive(clap::Args)]
+struct BenchArgs {
+    /// Import an existing stock `llama-bench -o json` file instead of running llama-bench
+    #[arg(long)]
+    from_json: Option<PathBuf>,
+
+    /// Optional `GGML_VK_PERF_LOGGER=1` log file to attach when using --from-json
+    #[arg(long)]
+    perf_log: Option<PathBuf>,
+
+    /// Path to a local llama-bench binary (skips pinned release download)
+    #[arg(long)]
+    llama_bench: Option<PathBuf>,
+
+    /// Path to a local GGUF model (skips Qwen2.5-3B-Instruct-Q4_K_M download)
+    #[arg(long)]
+    model: Option<PathBuf>,
+
+    /// Workload label saved in exported JSON
+    #[arg(long, default_value = bench::DEFAULT_WORKLOAD)]
+    workload: String,
+
+    /// Vulkan GPU index to benchmark (from `vk-evolve doctor`)
+    #[arg(long)]
+    gpu: Option<usize>,
+
+    /// Repetitions per llama-bench test (-r)
+    #[arg(long, default_value_t = 3)]
+    reps: u32,
+
+    /// Delay in seconds between llama-bench tests (--delay, thermal/PSU safety)
+    #[arg(long, default_value_t = 1)]
+    delay: u32,
+
+    /// Cooldown in seconds between throughput and perf-logger runs
+    #[arg(long, default_value_t = 2)]
+    cooldown: u64,
+
+    /// Skip the 1-rep GGML_VK_PERF_LOGGER=1 op-breakdown pass
+    #[arg(long)]
+    no_profile: bool,
+
+    /// Do not download llama-bench or the model if missing from cache
+    #[arg(long)]
+    no_download: bool,
+
+    /// Override cache directory for downloaded llama.cpp release and model
+    #[arg(long)]
+    cache_dir: Option<PathBuf>,
+
+    /// Export path for the leaderboard JSON (defaults to an auto-named .json file)
+    #[arg(long)]
+    export: Option<PathBuf>,
+
+    /// OS label when importing with --from-json (e.g. linux, windows)
+    #[arg(long)]
+    os: Option<String>,
+
+    /// Architecture label when importing with --from-json (e.g. x86_64, aarch64)
+    #[arg(long)]
+    arch: Option<String>,
+
+    /// Driver version string when importing with --from-json (e.g. "Mesa 26.2.5")
+    #[arg(long)]
+    driver: Option<String>,
+
+    /// Override GPU name when importing with --from-json (defaults to gpu_info from JSON)
+    #[arg(long)]
+    gpu_name: Option<String>,
+
+    /// Print the exported JSON entry to stdout
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(clap::Args)]
@@ -359,7 +438,10 @@ fn run_profile(args: ProfileArgs) -> ExitCode {
             arch: std::env::consts::ARCH.to_string(),
             workload: workload.clone(),
             gpu: selected_gpu,
-            profile: leaderboard::trim_profile_for_export(summary.clone()),
+            gpu_name: None,
+            driver: None,
+            bench: None,
+            profile: Some(leaderboard::trim_profile_for_export(summary.clone())),
         };
         if let Some(parent) = export_path.parent()
             && !parent.as_os_str().is_empty()
@@ -644,10 +726,302 @@ fn run_leaderboard_cmd(action: LeaderboardAction) -> ExitCode {
     }
 }
 
+fn run_bench(args: BenchArgs) -> ExitCode {
+    let entry = if let Some(json_path) = &args.from_json {
+        let raw_json = match fs::read_to_string(json_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Failed to read {}: {e}", json_path.display());
+                return ExitCode::FAILURE;
+            }
+        };
+        let summary = match bench::parse_llama_bench_json(&raw_json, "llama-bench-import", None) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let gpu_name = args
+            .gpu_name
+            .clone()
+            .or_else(|| summary.gpu_info.clone())
+            .unwrap_or_default();
+        if gpu_name.trim().is_empty() {
+            eprintln!("GPU name not found in JSON; pass --gpu-name <name>.");
+            return ExitCode::FAILURE;
+        }
+        let driver = match &args.driver {
+            Some(d) if !d.trim().is_empty() => d.trim().to_string(),
+            _ => {
+                eprintln!(
+                    "Pass --driver <version> when importing with --from-json (e.g. --driver \"Mesa 26.2.5\")."
+                );
+                return ExitCode::FAILURE;
+            }
+        };
+        let profile = if let Some(log_path) = &args.perf_log {
+            let raw_log = match fs::read_to_string(log_path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("Failed to read perf log {}: {e}", log_path.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            let parsed = perf_log::parse_perf_log(&raw_log);
+            if parsed.blocks == 0 {
+                eprintln!("No `Vulkan Timings:` blocks found in {}", log_path.display());
+                return ExitCode::FAILURE;
+            }
+            Some(leaderboard::trim_profile_for_export(parsed))
+        } else {
+            None
+        };
+
+        leaderboard::LeaderboardEntry {
+            schema_version: leaderboard::BENCH_SCHEMA_VERSION,
+            os: args
+                .os
+                .clone()
+                .unwrap_or_else(|| std::env::consts::OS.to_string()),
+            arch: args
+                .arch
+                .clone()
+                .unwrap_or_else(|| std::env::consts::ARCH.to_string()),
+            workload: args.workload.clone(),
+            gpu: None,
+            gpu_name: Some(gpu_name),
+            driver: Some(driver),
+            bench: Some(summary),
+            profile,
+        }
+    } else {
+        let probe = vulkan::probe_vulkan();
+        if let Some(err) = &probe.error {
+            eprintln!("Vulkan error: {err}");
+            return ExitCode::FAILURE;
+        }
+        let visible_env = std::env::var("GGML_VK_VISIBLE_DEVICES").ok();
+        let selected_gpu = match leaderboard::select_export_gpu(
+            &probe.devices,
+            args.gpu,
+            visible_env.as_deref(),
+        ) {
+            Ok(Some(g)) => g,
+            Ok(None) => {
+                eprintln!("No Vulkan GPU detected.");
+                return ExitCode::FAILURE;
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        };
+
+        let cache_dir = args.cache_dir.clone().unwrap_or_else(bench::default_cache_dir);
+        let llama_bin =
+            match bench::resolve_llama_bench(args.llama_bench.as_deref(), &cache_dir, !args.no_download) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+        let model_path =
+            match bench::resolve_model(args.model.as_deref(), &cache_dir, !args.no_download) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+
+        let dev_arg = if args.gpu.is_some() || probe.devices.len() > 1 {
+            match bench::resolve_llama_device_arg(&llama_bin, &selected_gpu.name) {
+                Some(dev) => Some(dev),
+                None => {
+                    eprintln!(
+                        "Could not map GPU '{}' to a llama-bench Vulkan device via `--list-devices`. Refusing to run across all devices; check `vk-evolve doctor` or pass `--gpu <index>`.",
+                        selected_gpu.name
+                    );
+                    return ExitCode::FAILURE;
+                }
+            }
+        } else {
+            None
+        };
+
+        if !args.json {
+            eprintln!(
+                "Running llama-bench on [GPU {}] {} ({} {})...",
+                selected_gpu.index,
+                selected_gpu.name,
+                selected_gpu.driver_name,
+                selected_gpu.driver_info
+            );
+            eprintln!("  binary: {}", llama_bin.display());
+            eprintln!("  model:  {}", model_path.display());
+            if let Some(dev) = &dev_arg {
+                eprintln!("  device: {dev}");
+            }
+        }
+
+        let raw_json = match bench::run_llama_bench_json(
+            &llama_bin,
+            &model_path,
+            dev_arg.as_deref(),
+            args.reps,
+            args.delay,
+        ) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        };
+
+        let power_profile = bench::detect_power_profile();
+        let summary =
+            match bench::parse_llama_bench_json(&raw_json, "vk-evolve-bench", power_profile) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+
+        let profile = if args.no_profile {
+            None
+        } else {
+            if args.cooldown > 0 {
+                thread::sleep(Duration::from_secs(args.cooldown));
+            }
+            if !args.json {
+                eprintln!("Running 1-rep GGML_VK_PERF_LOGGER=1 op-breakdown pass...");
+            }
+            match bench::run_llama_bench_perf_log(&llama_bin, &model_path, dev_arg.as_deref()) {
+                Ok(raw_log) => {
+                    let parsed = perf_log::parse_perf_log(&raw_log);
+                    if parsed.blocks > 0 {
+                        Some(leaderboard::trim_profile_for_export(parsed))
+                    } else {
+                        eprintln!(
+                            "Warning: perf-logger pass produced no `Vulkan Timings:` blocks; continuing without op profile."
+                        );
+                        None
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Warning: perf-logger pass failed ({e}); continuing without op profile.");
+                    None
+                }
+            }
+        };
+
+        leaderboard::LeaderboardEntry {
+            schema_version: leaderboard::BENCH_SCHEMA_VERSION,
+            os: std::env::consts::OS.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
+            workload: args.workload.clone(),
+            gpu: Some(selected_gpu),
+            gpu_name: None,
+            driver: None,
+            bench: Some(summary),
+            profile,
+        }
+    };
+
+    let errs = leaderboard::validate_entry(&entry);
+    if !errs.is_empty() {
+        for err in errs {
+            eprintln!("Validation error: {err}");
+        }
+        return ExitCode::FAILURE;
+    }
+
+    let export_path = args.export.unwrap_or_else(|| {
+        let name = entry
+            .gpu
+            .as_ref()
+            .map(|g| g.name.as_str())
+            .or(entry.gpu_name.as_deref())
+            .unwrap_or("gpu");
+        let drv = entry
+            .gpu
+            .as_ref()
+            .map(|g| g.driver_name.as_str())
+            .or(entry.driver.as_deref());
+        PathBuf::from(leaderboard::slugify_filename(name, drv, "llama"))
+    });
+
+    if let Some(parent) = export_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        let _ = fs::create_dir_all(parent);
+    }
+
+    let json_str = match serde_json::to_string_pretty(&entry) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Failed to serialize benchmark result: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(e) = fs::write(&export_path, &json_str) {
+        eprintln!("Failed to write {}: {e}", export_path.display());
+        return ExitCode::FAILURE;
+    }
+
+    if args.json {
+        println!("{json_str}");
+        return ExitCode::SUCCESS;
+    }
+
+    let bench_summary = entry.bench.as_ref().unwrap();
+    let gpu_label = entry
+        .gpu
+        .as_ref()
+        .map(|g| g.name.as_str())
+        .or(entry.gpu_name.as_deref())
+        .unwrap_or("Unknown GPU");
+    println!(
+        "vk-evolve bench | {} | build={} | model={}",
+        gpu_label, bench_summary.build_commit, bench_summary.model_type
+    );
+    if let Some(pp) = &bench_summary.power_profile {
+        println!("Power profile: {pp}");
+    }
+    println!();
+    println!("{:<16} {:>12} {:>10} {:>8}", "Test", "Avg (t/s)", "Stddev", "Samples");
+    println!("{}", "-".repeat(50));
+    for t in &bench_summary.tests {
+        println!(
+            "{:<16} {:>12.2} {:>10.2} {:>8}",
+            t.test, t.avg_ts, t.stddev_ts, t.samples
+        );
+    }
+
+    if let Some(prof) = &entry.profile {
+        println!();
+        println!("Top bottleneck ops (1-rep GGML_VK_PERF_LOGGER=1, total {:.2} ms):", prof.total_gpu_ms);
+        for op in prof.by_family.iter().take(5) {
+            println!("  {:<18} {:>5.1}% ({:.2} ms)", op.name, op.share_pct, op.total_us / 1000.0);
+        }
+    }
+
+    println!();
+    println!("Saved shareable result -> {}", export_path.display());
+    println!("Share without git: https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml");
+    println!("Or open a PR adding {} to results/leaderboard/.", export_path.display());
+
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
         Commands::Doctor { json } => run_doctor(json),
+        Commands::Bench(args) => run_bench(args),
         Commands::Profile(args) => run_profile(args),
         Commands::Eval {
             shader,

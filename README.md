@@ -30,13 +30,33 @@ Scope and limits across these patches:
 
 ## Quickstart
 
-Download a prebuilt Linux or Windows binary from [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases), or build from source with Rust 1.88+ (no Vulkan SDK or Python needed for `doctor`, `profile`, and `leaderboard`):
+Download a prebuilt Linux or Windows binary from [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases), or build from source with Rust 1.88+ (no Vulkan SDK or Python needed for `doctor`, `bench`, `profile`, and `leaderboard`):
 
 ```bash
 cargo build --release --locked
 ```
 
-### 1. Check your GPU (`doctor`)
+### 1. Benchmark a GPU (`bench`, or stock `llama-bench`)
+
+You can run the standard `Qwen2.5-3B-Instruct-Q4_K_M` Vulkan benchmark without installing `vk-evolve` at all, using an official [`ggml-org/llama.cpp` Vulkan release](https://github.com/ggml-org/llama.cpp/releases):
+
+```bash
+llama-bench -m qwen2.5-3b-instruct-q4_k_m.gguf -fa 1 -p 512,2048 -n 128 -d 0,4096 -r 3 --delay 1 -o json > bench.json
+```
+
+Paste `bench.json` into the [Benchmark Submission issue form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) to add your GPU to the table.
+
+If you prefer one command that fetches and caches the pinned official `llama.cpp` Vulkan binary and model (with SHA-256 checks), probes Vulkan capabilities, and writes a shareable JSON file:
+
+```bash
+# Auto-downloads pinned llama.cpp + Qwen2.5-3B-Instruct-Q4_K_M on first run
+vk-evolve bench
+
+# Or use a local llama-bench binary and GGUF model
+vk-evolve bench --llama-bench ./llama-bench --model ./qwen2.5-3b-instruct-q4_k_m.gguf
+```
+
+### 2. Check your GPU (`doctor`)
 
 Reads your installed Vulkan driver (`libvulkan.so.1` or `vulkan-1.dll`) directly to report VRAM, ReBAR and 256 MiB BAR1 limits, subgroup sizes, `VK_KHR_cooperative_matrix`, and software-renderer fallbacks:
 
@@ -44,7 +64,7 @@ Reads your installed Vulkan driver (`libvulkan.so.1` or `vulkan-1.dll`) directly
 vk-evolve doctor
 ```
 
-### 2. Find bottlenecks (`profile`)
+### 3. Find bottlenecks (`profile`)
 
 Runs a `whisper.cpp` or `llama.cpp` command with `GGML_VK_PERF_LOGGER=1` (or reads a saved log) and ranks op families by GPU time. On multi-GPU or iGPU+dGPU machines, `--export` respects `GGML_VK_VISIBLE_DEVICES` and prefers discrete hardware GPUs by default, or you can pass `--gpu <index>` from `vk-evolve doctor`:
 
@@ -59,7 +79,7 @@ vk-evolve profile \
 vk-evolve profile --log runs/perf_bench_turbo_final.log --gpu 0
 ```
 
-### 3. Verify and tune shaders (`eval` / `sweep`)
+### 4. Verify and tune shaders (`eval` / `sweep`)
 
 Each shader candidate has to compile to SPIR-V, pass Vulkan validation (`val_errors=0`) with zero NaN or Inf values, and match the FP64 CPU reference before its timing counts.
 
@@ -78,11 +98,11 @@ vk-evolve sweep --shape llama128 --cooldown 2
 
 ## Community GPU leaderboard
 
-If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix Halo, or Intel Arc GPU, run `vk-evolve profile --export` and open a PR in [`results/leaderboard/`](results/leaderboard/README.md).
+If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix Halo, or Intel Arc GPU, run stock `llama-bench` (or `vk-evolve bench`) and submit the JSON through the [Benchmark Submission issue form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) or a PR in [`results/leaderboard/`](results/leaderboard/README.md).
 
 ## Repository layout
 
-- `src/`: Rust CLI (`doctor`, `profile`, `eval`, `sweep`, `leaderboard`).
+- `src/`: Rust CLI (`doctor`, `bench`, `profile`, `eval`, `sweep`, `leaderboard`).
 - `harnesses/`: C++ Vulkan micro-benchmarks that compile, validate, verify against CPU reference, and time individual shaders.
 - `benchmarks/`: baseline scripts and the guarded GPU runner (`safe_gpu_run.sh`).
 - `results/`: upstream patches, benchmark reports, and community entries under `leaderboard/`.

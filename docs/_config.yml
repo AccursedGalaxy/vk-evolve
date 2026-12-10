@@ -1,0 +1,15 @@
+title: vk-evolve
+description: Vulkan diagnostics, GGML_VK_PERF_LOGGER profiling guides, and hardware-verified compute shader patches for llama.cpp and whisper.cpp on AMD, Intel Arc, and handheld GPUs.
+url: "https://accursedgalaxy.github.io"
+baseurl: "/vk-evolve"
+theme: minima
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: true
+markdown: kramdown
+kramdown:
+  input: GFM

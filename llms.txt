@@ -1,0 +1,48 @@
+# vk-evolve
+
+> Open-source diagnostics, bottleneck profiling, and hardware-verified compute shader patches for `ggml-vulkan` (`llama.cpp` and `whisper.cpp`) on consumer AMD Radeon, Intel Arc, and handheld/APU GPUs.
+
+Repository: https://github.com/AccursedGalaxy/vk-evolve
+Releases (Linux and Windows binaries): https://github.com/AccursedGalaxy/vk-evolve/releases
+Benchmark submission form: https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml
+
+## Quick diagnostics (zero-CLI, stock llama.cpp / whisper.cpp)
+
+- [ggml-vulkan profiling and shader tuning handbook](https://github.com/AccursedGalaxy/vk-evolve/blob/main/docs/ggml-vulkan-profiling.md): Run `GGML_VK_PERF_LOGGER=1`, map slow ops to `vulkan-shaders/*.comp`, inspect `RADV_DEBUG=shaderstats`, and validate with `glslc`, `spirv-val`, and `VK_LAYER_KHRONOS_validation`.
+- [AMD RDNA 2 guide (RX 6600 / 6700 / 6800 / 6900 XT, Steam Deck)](https://github.com/AccursedGalaxy/vk-evolve/blob/main/docs/gpus/amd-rdna2.md): Linux `amdgpu` `pp_dpm_mclk` 456 MHz vs. `COMPUTE` 1000 MHz clock trap, plus verified `llama.cpp` and `whisper.cpp` patches.
+- [AMD RDNA 3 guide (RX 7600 / 7700 / 7800 / 7900 XT / XTX)](https://github.com/AccursedGalaxy/vk-evolve/blob/main/docs/gpus/amd-rdna3.md): `bf16` 4.6x to 5.8x Vulkan vs. ROCm WMMA audit and `Q6_K` `mul_mmq_cm1.comp` cooperative-matrix A/B test kit.
+- [Intel Arc (A770 / B580) and AMD APUs (780M / 890M / Strix Halo)](https://github.com/AccursedGalaxy/vk-evolve/blob/main/docs/gpus/intel-arc-and-apus.md): ReBAR / BAR1 checks, subgroup and cooperative-matrix diagnostics, and stock benchmark commands.
+
+## Verified patches (raw git-apply URLs)
+
+All RDNA 2 runtime measurements below are from a single AMD Radeon RX 6800 XT on Mesa RADV. RDNA 3 patches are statically verified (`glslc`, `spirv-val` 0 errors) and await RX 7900 XTX hardware timing.
+
+- `llama.cpp` Flash Attention scalar Wave32 (`f16` / `q8_0` KV, +6% to +19% prompt processing on RX 6800 XT, open upstream PR `ggml-org/llama.cpp#34153`):
+  - Patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-flash-attn-rdna2.patch
+  - Report: https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/llama-flash-attn-rdna2.md
+- `llama.cpp` quantized prefill (`mul_mmq`, +11.5% to +14.4% `pp512` to `pp4096` on RX 6800 XT, base `efa8709`):
+  - Patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-prefill-rdna2.patch
+  - Report: https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/llama-prefill-rdna2.md
+- `llama.cpp` MoE prefill (`MUL_MAT_ID`, +7.84% `pp2048` on OLMoE-1B-7B `Q4_K_M` on RX 6800 XT, base `efa8709`, independent of `llama-prefill-rdna2.patch`):
+  - Patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-moe-rdna2.patch
+  - Report: https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/llama-moe-rdna2.md
+- `llama.cpp` single-token decode (`tg128`, `AMD_RDNA2`-only heuristics, +4.96% to +6.00% on `Q4_K_M` and `Q4_0`, +1.80% to +1.89% on `Q8_0`, base `efa8709`):
+  - Patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-tg128-rdna2.patch
+  - Report: https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/llama-tg128-rdna2.md
+- `llama.cpp` RDNA 3 `Q6_K` cooperative-matrix A/B kit (base `efa8709`, statically verified, awaiting RX 7900 XTX run):
+  - Kit instructions: https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/llama-rdna3-q6k-ab-kit.md
+  - Patch A (loop prefetch): https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-rdna3-q6k-loop-prefetch.patch
+  - Patch B (`AMD_RDNA3`-only `BM=128`): https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-rdna3-q6k-full-bm128.patch
+- `whisper.cpp` decoder optimizations (scale fold open upstream as `ggml-org/whisper.cpp#4244`, plus isolated `NORM_MUL_ADD` and Batch-N `MUL_MAT_ADD`):
+  - Split report: https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/whisper-decoder-split.md
+  - Scale fold patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/whisper-decoder-graph-scale.patch
+  - Fused `NORM_MUL_ADD` patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/whisper-norm-mul-add.patch
+  - Batch-N `MUL_MAT_ADD` patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/whisper-batch-n-mul-mat-add.patch
+
+## CLI commands and agent skill
+
+- `vk-evolve doctor`: Inspect Vulkan devices, VRAM, ReBAR / 256 MiB BAR1 limits, subgroup sizes, and `VK_KHR_cooperative_matrix`.
+- `vk-evolve bench`: Run the standard `Qwen2.5-3B-Instruct-Q4_K_M` Vulkan benchmark (`--compare <path>` runs back-to-back A/B checks).
+- `vk-evolve profile`: Wrap `llama.cpp` or `whisper.cpp` with `GGML_VK_PERF_LOGGER=1` or parse a saved log (`--log <file>`).
+- [Agent skill (`SKILL.md`)](https://github.com/AccursedGalaxy/vk-evolve/blob/main/skills/vk-evolve/SKILL.md): Reusable workflow for coding agents diagnosing and tuning `ggml-vulkan`.
+- [Community GPU leaderboard](https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/leaderboard/README.md): Submitted GPU profiles and benchmark entries.

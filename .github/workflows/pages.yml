@@ -31,7 +31,15 @@ jobs:
           rm -rf _site_src
           mkdir -p _site_src/docs _site_src/results
           cp docs/_config.yml _site_src/_config.yml
-          sed -e 's|(\./|(docs/|g' -e 's|(\.\./|(|g' docs/index.md > _site_src/index.md
+          cp -r docs/_layouts _site_src/_layouts
+          cp -r docs/assets _site_src/assets
+          sed \
+            -e 's|(\./|(docs/|g' \
+            -e 's|(\.\./|(|g' \
+            -e 's|href="\./\([^"]*\)\.md"|href="docs/\1.html"|g' \
+            -e 's|href="\.\./results/leaderboard/README\.md"|href="results/leaderboard/"|g' \
+            -e 's|href="\.\./|href="|g' \
+            docs/index.md > _site_src/index.md
           cp llms.txt _site_src/llms.txt
           cp -r docs/gpus _site_src/docs/gpus
           cp docs/ggml-vulkan-profiling.md _site_src/docs/ggml-vulkan-profiling.md

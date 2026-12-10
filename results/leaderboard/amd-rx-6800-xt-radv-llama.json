@@ -1,0 +1,395 @@
+{
+  "schema_version": 2,
+  "os": "linux",
+  "arch": "x86_64",
+  "workload": "llama-qwen2.5-3b-q4_k_m",
+  "gpu": {
+    "index": 0,
+    "name": "AMD Radeon RX 6800 XT (RADV NAVI21)",
+    "vendor": "AMD",
+    "vendor_id": 4098,
+    "device_id": 29631,
+    "device_type": "Discrete GPU",
+    "api_version": "1.4.354",
+    "driver_name": "radv",
+    "driver_info": "Mesa 26.2.5-arch1.1",
+    "vram_mib": 16368,
+    "host_visible_vram_mib": 16368,
+    "uma": false,
+    "rebar": true,
+    "bar1_trap": false,
+    "subgroup_size": 64,
+    "min_subgroup_size": 32,
+    "max_subgroup_size": 64,
+    "shared_memory_bytes": 65536,
+    "fp16": true,
+    "int_dot": true,
+    "coopmat": false,
+    "warnings": [],
+    "tips": [
+      "Non-CoopMat discrete AMD GPU (e.g., RDNA 2): prime candidate for Wave32 scalar Flash Attention and fused decoder optimizations."
+    ]
+  },
+  "bench": {
+    "source": "vk-evolve-bench",
+    "build_commit": "efa8709",
+    "build_number": 43,
+    "backends": "Vulkan",
+    "model_type": "qwen2 3B Q4_K - Medium",
+    "model_size_bytes": 2098976768,
+    "model_n_params": 3397103616,
+    "flash_attn": true,
+    "type_k": "f16",
+    "type_v": "f16",
+    "n_batch": 2048,
+    "n_ubatch": 512,
+    "gpu_info": "AMD Radeon RX 6800 XT (RADV NAVI21)",
+    "cpu_info": "AMD Ryzen 7 5800X 8-Core Processor",
+    "power_profile": "auto / BOOTUP_DEFAULT",
+    "tests": [
+      {
+        "test": "pp512",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 3627.341881,
+        "stddev_ts": 11.908704,
+        "samples": 3
+      },
+      {
+        "test": "pp2048",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 3314.154125,
+        "stddev_ts": 2.176516,
+        "samples": 3
+      },
+      {
+        "test": "tg128",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 178.927158,
+        "stddev_ts": 0.211918,
+        "samples": 3
+      },
+      {
+        "test": "pp512@d4096",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 2456.209119,
+        "stddev_ts": 9.842359,
+        "samples": 3
+      },
+      {
+        "test": "pp2048@d4096",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 2316.223667,
+        "stddev_ts": 2.25971,
+        "samples": 3
+      },
+      {
+        "test": "tg128@d4096",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 166.513298,
+        "stddev_ts": 0.479797,
+        "samples": 3
+      }
+    ]
+  },
+  "profile": {
+    "blocks": 35,
+    "total_gpu_ms": 469.3392400000002,
+    "by_family": [
+      {
+        "name": "MUL_MAT",
+        "dispatches": 498,
+        "total_us": 250389.81999999998,
+        "avg_us": 502.79080321285136,
+        "share_pct": 53.3494322784517,
+        "max_gflops": 27443.7
+      },
+      {
+        "name": "MUL_MAT_VEC",
+        "dispatches": 2448,
+        "total_us": 91501.04000000004,
+        "avg_us": 37.37787581699348,
+        "share_pct": 19.49571486927025,
+        "max_gflops": 1556.58
+      },
+      {
+        "name": "MUL_MAT_ADD",
+        "dispatches": 5909,
+        "total_us": 65566.04000000004,
+        "avg_us": 11.095962091724495,
+        "share_pct": 13.969861117941045,
+        "max_gflops": 1495.8
+      },
+      {
+        "name": "FLASH_ATTN_EXT",
+        "dispatches": 1260,
+        "total_us": 25840.459999999995,
+        "avg_us": 20.508301587301585,
+        "share_pct": 5.505710538927022,
+        "max_gflops": 10003.9
+      },
+      {
+        "name": "RMS_NORM_MUL",
+        "dispatches": 2555,
+        "total_us": 13683.439999999999,
+        "avg_us": 5.3555538160469665,
+        "share_pct": 2.915468989978335,
+        "max_gflops": null
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 6929.119999999998,
+        "avg_us": 5.499301587301586,
+        "share_pct": 1.4763564197189212,
+        "max_gflops": null
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 4767.959999999991,
+        "avg_us": 12.194271099744222,
+        "share_pct": 1.0158877830031832,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 4285.119999999999,
+        "avg_us": 3.400888888888888,
+        "share_pct": 0.9130112368188089,
+        "max_gflops": null
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 3111.84,
+        "avg_us": 2.4697142857142858,
+        "share_pct": 0.6630257465793823,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 3102.080000000001,
+        "avg_us": 2.4619682539682546,
+        "share_pct": 0.6609462272960599,
+        "max_gflops": null
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 162.32000000000002,
+        "avg_us": 2.318857142857143,
+        "share_pct": 0.034584792015259574,
+        "max_gflops": null
+      }
+    ],
+    "by_signature": [
+      {
+        "name": "MUL_MAT q4_K m=11008 n=512 k=2048",
+        "dispatches": 140,
+        "total_us": 119922.29999999999,
+        "avg_us": 856.587857142857,
+        "share_pct": 25.551304851475866,
+        "max_gflops": 27443.7
+      },
+      {
+        "name": "MUL_MAT_VEC q4_K m=11008 n=1 k=2048",
+        "dispatches": 2380,
+        "total_us": 72425.11999999998,
+        "avg_us": 30.430722689075623,
+        "share_pct": 15.431294430016113,
+        "max_gflops": 1556.58
+      },
+      {
+        "name": "MUL_MAT q6_K m=2048 n=512 k=11008",
+        "dispatches": 34,
+        "total_us": 52830.7,
+        "avg_us": 1553.8441176470587,
+        "share_pct": 11.25639952883547,
+        "max_gflops": 14941.4
+      },
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=11008",
+        "dispatches": 36,
+        "total_us": 36740.0,
+        "avg_us": 1020.5555555555555,
+        "share_pct": 7.828026482507617,
+        "max_gflops": 23772.3
+      },
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=2048",
+        "dispatches": 144,
+        "total_us": 29859.0,
+        "avg_us": 207.35416666666666,
+        "share_pct": 6.361922774665079,
+        "max_gflops": 21305.0
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=2048 n=1 k=11008",
+        "dispatches": 596,
+        "total_us": 26009.639999999996,
+        "avg_us": 43.640335570469794,
+        "share_pct": 5.541756960274617,
+        "max_gflops": 1096.41
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=11008",
+        "dispatches": 594,
+        "total_us": 19039.4,
+        "avg_us": 32.05286195286195,
+        "share_pct": 4.056639287181698,
+        "max_gflops": 1495.8
+      },
+      {
+        "name": "MUL_MAT_VEC q6_K m=151936 n=1 k=2048",
+        "dispatches": 35,
+        "total_us": 18870.96,
+        "avg_us": 539.1702857142857,
+        "share_pct": 4.020750534304353,
+        "max_gflops": 1208.68
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,512,1),  q(128,512,16,1),  k(128,512,2,1),  v(128,512,2,1),  m(512,512,1,1)",
+        "dispatches": 72,
+        "total_us": 16506.36,
+        "avg_us": 229.255,
+        "share_pct": 3.5169358521993592,
+        "max_gflops": 10003.9
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 2343,
+        "total_us": 14749.599999999997,
+        "avg_us": 6.295177123346136,
+        "share_pct": 3.142630903821294,
+        "max_gflops": 1406.61
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,1,1,1)",
+        "dispatches": 2413,
+        "total_us": 11768.56,
+        "avg_us": 4.877148777455449,
+        "share_pct": 2.5074741246864414,
+        "max_gflops": null
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,1,1),  q(128,1,16,1),  k(128,256,2,1),  v(128,256,2,1),  m(256,1,1,1)",
+        "dispatches": 1188,
+        "total_us": 9334.099999999999,
+        "avg_us": 7.85698653198653,
+        "share_pct": 1.988774686727663,
+        "max_gflops": 299.783
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 6929.119999999998,
+        "avg_us": 5.499301587301586,
+        "share_pct": 1.4763564197189212,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q4_K m=256 n=512 k=2048",
+        "dispatches": 108,
+        "total_us": 6328.360000000001,
+        "avg_us": 58.59592592592593,
+        "share_pct": 1.3483551897344015,
+        "max_gflops": 9574.13
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 4767.959999999991,
+        "avg_us": 12.194271099744222,
+        "share_pct": 1.0158877830031832,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q6_K m=256 n=512 k=2048",
+        "dispatches": 36,
+        "total_us": 4709.46,
+        "avg_us": 130.81833333333333,
+        "share_pct": 1.0034234512332696,
+        "max_gflops": 6707.57
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 4285.119999999999,
+        "avg_us": 3.400888888888888,
+        "share_pct": 0.9130112368188089,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=256 n=1 k=2048",
+        "dispatches": 1782,
+        "total_us": 4092.040000000001,
+        "avg_us": 2.29631874298541,
+        "share_pct": 0.8718725500130778,
+        "max_gflops": 474.273
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 3111.84,
+        "avg_us": 2.4697142857142858,
+        "share_pct": 0.6630257465793823,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS ROPE",
+        "dispatches": 1260,
+        "total_us": 3102.080000000001,
+        "avg_us": 2.4619682539682546,
+        "share_pct": 0.6609462272960599,
+        "max_gflops": null
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,512,1,1)",
+        "dispatches": 142,
+        "total_us": 1914.88,
+        "avg_us": 13.485070422535212,
+        "share_pct": 0.4079948652918941,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=256 n=1 k=2048",
+        "dispatches": 594,
+        "total_us": 1675.3600000000006,
+        "avg_us": 2.8204713804713815,
+        "share_pct": 0.3569614166503529,
+        "max_gflops": 392.14
+      },
+      {
+        "name": "MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 33,
+        "total_us": 204.95999999999998,
+        "avg_us": 6.21090909090909,
+        "share_pct": 0.043669904949775754,
+        "max_gflops": 1456.0
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 162.32000000000002,
+        "avg_us": 2.318857142857143,
+        "share_pct": 0.034584792015259574,
+        "max_gflops": null
+      }
+    ],
+    "hints": []
+  }
+}

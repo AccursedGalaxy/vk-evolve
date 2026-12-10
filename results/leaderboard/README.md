@@ -1,39 +1,62 @@
 # Community GPU leaderboard (`ggml-vulkan`)
 
-`GGML_VK_PERF_LOGGER=1` bottleneck profiles from consumer AMD, Intel, and handheld GPUs. Each entry is a single JSON file written by `vk-evolve profile --export`.
+Standard `llama.cpp` Vulkan throughput numbers and `GGML_VK_PERF_LOGGER=1` bottleneck profiles from consumer AMD, Intel, and handheld GPUs. Contributions work with either stock `llama-bench` (no `vk-evolve` binary needed) or `vk-evolve bench`.
 
-## Current entries
+## `llama.cpp` Vulkan benchmark (`Qwen2.5-3B-Instruct-Q4_K_M`, `-fa 1`)
+
+| GPU | Driver / OS | ReBAR | CoopMat | `pp512` (t/s) | `pp2048` (t/s) | `tg128` (t/s) | `tg128 @ d=4096` | Build | File |
+| --- | --- | :---: | :---: | ---: | ---: | ---: | ---: | --- | --- |
+| AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | 3627.34 | 3314.15 | 178.93 | 166.51 | `efa8709` | [amd-rx-6800-xt-radv-llama.json](amd-rx-6800-xt-radv-llama.json) |
+
+## Bottleneck profiles (`GGML_VK_PERF_LOGGER=1`)
 
 | GPU | Driver / OS | ReBAR | CoopMat | Workload | Total GPU ms | Top bottleneck | File |
 | --- | --- | :---: | :---: | --- | ---: | --- | --- |
+| AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `llama-qwen2.5-3b-q4_k_m` | 469.34 | `MUL_MAT` (53.3%), `MUL_MAT_VEC` (19.5%) | [amd-rx-6800-xt-radv-llama.json](amd-rx-6800-xt-radv-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` | 1118.30 | `MUL_MAT` (36.8%), `FLASH_ATTN_EXT` (19.3%) | [amd-rx-6800-xt-radv.json](amd-rx-6800-xt-radv.json) |
 
 ## Add your GPU
 
 Results from AMD RX 6000, RX 7000, and RX 9000 GPUs, Steam Deck, ROG Ally, AMD Strix Halo, and Intel Arc (A770, B580, Core Ultra iGPU) are welcome.
 
-1. Download a prebuilt Linux or Windows binary from [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases), or build from source with `cargo build --release --locked`.
-2. Check your Vulkan device index and driver with `vk-evolve doctor`.
-3. Run `vk-evolve profile --export` on a `whisper.cpp` or `llama.cpp` command. On multi-GPU or iGPU+dGPU systems, pass `--gpu <index>` from `vk-evolve doctor` (or set `GGML_VK_VISIBLE_DEVICES`). File names must use lowercase ASCII letters, digits, `-`, or `_` and end in `.json`. Software renderers (`llvmpipe`, `swiftshader`) are rejected.
-4. Regenerate the table, validate locally, and open a PR with your JSON file and the updated `results/leaderboard/README.md`.
+### Option 1: Stock `llama.cpp` (no `vk-evolve` binary needed)
+
+1. Download a Vulkan build from [`ggml-org/llama.cpp` Releases](https://github.com/ggml-org/llama.cpp/releases) and [`qwen2.5-3b-instruct-q4_k_m.gguf`](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf) (1.96 GiB).
+2. Run the standard benchmark and save the JSON output:
 
 ```bash
-# 1. Check your Vulkan setup and GPU index
-vk-evolve doctor
+llama-bench -m qwen2.5-3b-instruct-q4_k_m.gguf -fa 1 -p 512,2048 -n 128 -d 0,4096 -r 3 --delay 1 -o json > bench.json
+```
 
-# 2a. Profile whisper.cpp and export JSON
+3. Optionally capture a quick per-op breakdown:
+
+```bash
+GGML_VK_PERF_LOGGER=1 llama-bench -m qwen2.5-3b-instruct-q4_k_m.gguf -fa 1 -p 512 -n 32 -r 1 > perf.log 2>&1
+```
+
+4. Paste `bench.json` (and optional `perf.log`) into the [Benchmark Submission issue form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml). Maintainers import it with `vk-evolve bench --from-json`.
+
+### Option 2: One-command `vk-evolve bench`
+
+Download a prebuilt Linux or Windows binary from [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases) (or build with `cargo build --release --locked`), then run:
+
+```bash
+# Downloads and caches pinned official llama.cpp + Qwen2.5-3B-Instruct-Q4_K_M, runs the suite,
+# collects Vulkan ReBAR/CoopMat/subgroup diagnostics + op profile, and writes a JSON file
+vk-evolve bench
+
+# Or point at your own llama-bench binary and model
+vk-evolve bench --llama-bench ./llama-bench --model ./qwen2.5-3b-instruct-q4_k_m.gguf
+```
+
+Upload the generated JSON file via the [Benchmark Submission issue form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) or open a PR adding it under `results/leaderboard/` (run `vk-evolve leaderboard render` and `vk-evolve leaderboard validate --check-readme` if submitting a PR locally).
+
+### Option 3: Profile any `whisper.cpp` or `llama.cpp` workload
+
+```bash
+vk-evolve doctor
 vk-evolve profile \
   --workload whisper-large-v3-turbo-q5_0 \
   --export results/leaderboard/<vendor>-<gpu>-<driver>.json \
   -- whisper-cli -m models/ggml-large-v3-turbo-q5_0.bin -f samples/jfk.wav -t 8
-
-# 2b. Or profile llama.cpp (pass --gpu <index> if you have multiple GPUs)
-vk-evolve profile \
-  --workload llama-qwen2.5-3b-q4_k_m \
-  --export results/leaderboard/<vendor>-<gpu>-<driver>-llama.json \
-  -- llama-bench -m models/qwen2.5-3b-instruct-q4_k_m.gguf -fa 1 -p 512 -n 128 -r 1
-
-# 3. Regenerate the table and validate before opening a PR
-vk-evolve leaderboard render
-vk-evolve leaderboard validate --check-readme
 ```

@@ -54,6 +54,23 @@ Confirmed after resetting `pp_power_profile_mode` to `0` (`BOOTUP_DEFAULT`) and 
 | `f16` / `f16` | `pp512 @ d=0` | `3591.91 ± 2.35` | `3596.36 ± 12.25` | +0.12% (neutral) |
 | `f16` / `f16` | `pp512 @ d=4096` | `2439.35 ± 14.83` | `2442.11 ± 13.12` | +0.11% (neutral) |
 
+### Additional quantizations (`Q4_0` and `Q8_0`, default `auto` + `BOOTUP_DEFAULT`, `f16` KV)
+
+Measured back-to-back on `qwen2.5-3b-instruct` requantized locally from `Q4_K_M` with `llama-quantize --allow-requantize` to `Q4_0` (1.86 GiB) and `Q8_0` (3.36 GiB) under default `auto` + `BOOTUP_DEFAULT` (`pp_dpm_mclk` state 3, 1000 MHz under load). Because these files are requantized from `Q4_K_M`, exact per-tensor quant types (such as `output.weight` staying `q6_K` in `Q4_0`) may not match official `Q4_0`/`Q8_0` GGUFs, though the stock vs. patched speed comparison on the same files still holds:
+
+| Quant | Test | Stock `efa8709` (t/s) | Patched (t/s) | Delta |
+| --- | --- | ---: | ---: | ---: |
+| `Q4_0` | `tg128 @ d=0` | `176.24 ± 0.17` | `186.81 ± 0.19` | +6.00% (+10.57 t/s) |
+| `Q4_0` | `tg128 @ d=4096` | `163.91 ± 0.58` | `173.19 ± 0.52` | +5.66% (+9.28 t/s) |
+| `Q4_0` | `pp512 @ d=0` | `4404.50 ± 28.20` | `4407.40 ± 31.16` | +0.07% (neutral) |
+| `Q4_0` | `pp512 @ d=4096` | `2798.77 ± 11.00` | `2786.33 ± 4.82` | -0.44% (neutral) |
+| `Q8_0` | `tg128 @ d=0` | `118.90 ± 0.05` | `121.04 ± 0.07` | +1.80% (+2.14 t/s) |
+| `Q8_0` | `tg128 @ d=4096` | `112.99 ± 0.18` | `115.13 ± 0.18` | +1.89% (+2.14 t/s) |
+| `Q8_0` | `pp512 @ d=0` | `3339.43 ± 14.49` | `3334.52 ± 18.48` | -0.15% (neutral) |
+| `Q8_0` | `pp512 @ d=4096` | `2311.26 ± 25.89` | `2307.06 ± 23.08` | -0.18% (neutral) |
+
+`Q4_0` benefits from both heuristics (+6.00% at `d=0`, +5.66% at `d=4096`). Stock `ggml-vulkan` already uses float dequant for `Q8_0` on non-GCN AMD GPUs (`ggml_vk_should_use_mmvq` in `ggml/src/ggml-vulkan/ggml-vulkan.cpp`, `case GGML_TYPE_Q8_0: return device->architecture == vk_device_architecture::AMD_GCN;`), so the `Q8_0` gain (+1.80% at `d=0`, +1.89% at `d=4096`) comes solely from `DMMV_WG_SIZE_LARGE` on `m <= 4096 && k >= 4096`.
+
 ## Per-op GPU timing profile (`GGML_VK_PERF_LOGGER=1`, `f16` KV `d=0`, steady-state median of tokens 16 to 64)
 
 | Op | Calls | Stock (us) | Patched (us) | Delta (us) | Delta (%) |
@@ -86,9 +103,9 @@ Note on `RMS_NORM_MUL` / `FLASH_ATTN_EXT` / `GLU`: removing `quantize_q8_1` disp
 
 ## Scope and limits
 
-- **Single GPU and model:** Measured only on one AMD Radeon RX 6800 XT (Mesa RADV) with `Qwen2.5-3B-Instruct-Q4_K_M` (`Q4_K` + `Q6_K` weights).
-- **Power profile note:** Gains hold similarly under both locked `COMPUTE` (+5.51% to +5.88%) and default `auto` + `BOOTUP_DEFAULT` (+4.96% to +5.29%).
-- **Affected RDNA 2 quant types:** Although strictly gated to `AMD_RDNA2` (zero effect on RDNA 3/4, GCN, NVIDIA, or Intel), `k < 4096` in `ggml_vk_should_use_mmvq` affects all quantized `n == 1` mat-vecs (and `MUL_MAT_ID`) with `k < 4096` on RDNA 2, and `m <= 4096 && k >= 4096` in `ggml_vk_get_dequantize_mul_mat_vec` affects all types matching that shape on RDNA 2. Only `Q4_K` and `Q6_K` have been benchmarked end-to-end so far; `Q4_0`/`Q8_0` and MoE (`MUL_MAT_ID`) models should be checked before upstreaming.
+- **Single GPU and model family:** Measured only on one AMD Radeon RX 6800 XT (Mesa RADV) with `Qwen2.5-3B-Instruct` in `Q4_K_M` (`Q4_K` + `Q6_K`), `Q4_0`, and `Q8_0`.
+- **Power profile note:** Gains hold similarly under both locked `COMPUTE` (+5.51% to +5.88%) and default `auto` + `BOOTUP_DEFAULT` (+4.96% to +5.29% on `Q4_K_M`, +5.66% to +6.00% on `Q4_0`, +1.80% to +1.89% on `Q8_0`).
+- **Affected RDNA 2 quant types:** Although strictly gated to `AMD_RDNA2` (zero effect on RDNA 3/4, GCN, NVIDIA, or Intel), `k < 4096` in `ggml_vk_should_use_mmvq` affects all quantized `n == 1` mat-vecs (and `MUL_MAT_ID`) with `k < 4096` on RDNA 2, and `m <= 4096 && k >= 4096` in `ggml_vk_get_dequantize_mul_mat_vec` affects all types matching that shape on RDNA 2. End-to-end `tg128` speedups are confirmed on `Q4_K_M`, `Q4_0`, and `Q8_0`; end-to-end MoE (`MUL_MAT_ID`) timing has not been measured locally yet.
 
 ## Correctness verification
 
@@ -96,7 +113,10 @@ Note on `RMS_NORM_MUL` / `FLASH_ATTN_EXT` / `GLU`: removing `quantize_q8_1` disp
 - Filtered `test-backend-ops test` through `./benchmarks/safe_gpu_run.sh` with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`:
   - 4/4 passed, 0 validation errors on `MUL_MAT` (`q6_K m=16 n=1 k=4096`, `q4_K m=4096 n=1 k=1024`, `q4_K m=1023 n=1 k=4096`, `q5_K m=1023 n=1 k=4096` — exercising both `DMMV_WG_SIZE_LARGE` with non-multiple-of-2 `m` and `DMMV_WG_SIZE_SUBGROUP`).
   - 2/2 passed, 0 validation errors on `MUL_MAT` (`q4_K m=32 n=1 k=256`, `scale_gran=1,2`).
-- Vulkan-validated `llama-bench` (`-fa 1 -ctk f16 -ctv f16 -p 0 -n 32 -r 1` with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`): 0 validation errors.
+  - 1/1 passed, 0 validation errors on `MUL_MAT` (`q8_0 m=16 n=1 k=4096`).
+  - 3/3 passed, 0 validation errors on `MUL_MAT` (`q4_0 m=1000 n=2 k=5120`, `q4_0 m=3000 n=2 k=1024`, `q4_0/bf16 m=256 n=1 k=4096`).
+  - 1/1 passed, 0 validation errors on `MUL_MAT_ID` (`q4_K n_mats=16 n_used=4 m=72 n=13 k=2048`).
+- Vulkan-validated `llama-bench` (`-fa 1 -ctk f16 -ctv f16 -p 0 -n 32 -r 1` with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`): 0 validation errors on `Q4_K_M`, `Q4_0`, and `Q8_0`.
 
 ## Reproduction commands
 
@@ -120,4 +140,14 @@ cmake --build build/llama.cpp/build --target llama-bench -j
 ./benchmarks/safe_gpu_run.sh --timeout 120 --cooldown 3 -- \
   ./build/llama.cpp/build/bin/llama-bench -m build/models/qwen2.5-3b-instruct-q4_k_m.gguf \
   -fa 1 -ctk q8_0 -ctv q8_0 -p 0 -n 128 -d 0,4096 -r 3 --delay 1
+
+# Requantize locally and benchmark Q4_0 and Q8_0 (f16 KV, d=0 and d=4096)
+./build/llama.cpp/build/bin/llama-quantize --allow-requantize \
+  build/models/qwen2.5-3b-instruct-q4_k_m.gguf build/models/qwen2.5-3b-instruct-q4_0.gguf Q4_0
+./build/llama.cpp/build/bin/llama-quantize --allow-requantize \
+  build/models/qwen2.5-3b-instruct-q4_k_m.gguf build/models/qwen2.5-3b-instruct-q8_0.gguf Q8_0
+./benchmarks/safe_gpu_run.sh --timeout 180 --cooldown 3 -- \
+  ./build/llama.cpp/build/bin/llama-bench \
+  -m build/models/qwen2.5-3b-instruct-q4_0.gguf -m build/models/qwen2.5-3b-instruct-q8_0.gguf \
+  -fa 1 -ctk f16 -ctv f16 -p 512 -n 128 -d 0,4096 -r 3 --delay 1
 ```

@@ -43,11 +43,11 @@ Command (run through `./benchmarks/safe_gpu_run.sh` without `GGML_VK_PERF_LOGGER
 
 | Test | Stock `efa8709` (t/s) | Patched (t/s) | Delta |
 | --- | ---: | ---: | ---: |
-| `pp512 @ d=0` | `6361.99 ± 200.63` | `6940.89 ± 299.51` | +9.10% |
 | `pp2048 @ d=0` | `5817.46 ± 7.02` | `6273.55 ± 9.56` | +7.84% |
+| `pp512 @ d=0` | `6361.99 ± 200.63` | `6940.89 ± 299.51` | +9.10% (noisy, ±3–4%) |
 | `tg128 @ d=0` | `380.60 ± 0.39` | `380.83 ± 0.33` | +0.06% (neutral) |
-| `pp512 @ d=4096` | `4765.27 ± 120.94` | `4990.06 ± 73.91` | +4.72% |
 | `pp2048 @ d=4096` | `4304.59 ± 22.60` | `4537.39 ± 18.90` | +5.41% |
+| `pp512 @ d=4096` | `4765.27 ± 120.94` | `4990.06 ± 73.91` | +4.72% |
 | `tg128 @ d=4096` | `254.51 ± 0.43` | `254.56 ± 0.15` | +0.02% (neutral) |
 
 ## Prefill ablation (`pp2048 @ d=0`, `COMPUTE` clocks)
@@ -83,9 +83,9 @@ Two decode hypotheses were measured on `OLMoE-1B-7B-0125-Instruct-Q4_K_M` under 
 
 ## Correctness validation
 
-Validated with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` through `./benchmarks/safe_gpu_run.sh` (0 validation errors, 0 non-finite outputs, all CPU-reference tolerances passed):
+Validated with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` through `./benchmarks/safe_gpu_run.sh` (17/17 shapes passed, 0 validation errors, 0 non-finite outputs, all CPU-reference tolerances passed):
 
-- `MUL_MAT_ID` large tile (`128x64`, `m=512, n=129, k=256, skip=1`): `q4_0`, `q4_K`, `q8_0` (3/3 OK)
+- `MUL_MAT_ID` large tile (`128x64`, `m=512, n=129, k=256, skip=1`): `q4_0`, `q4_K`, `q8_0` (`b=0`, 3/3 OK) plus `q5_K`, `q6_K` (`b=0` and `b=1`, 4/4 OK; `Q5_K`/`Q6_K` were added to `test-backend-ops.cpp`'s `n=129` skipped-slot loop locally since stock `test-backend-ops` only registers `n=1, 32` for `other_types`)
 - `MUL_MAT_ID` medium tile (`64x64`, `m=512, n=33/49, k=256`): `q4_K` (2/2 OK)
 - `MUL_MAT_ID` small tile (`32x32`, `m=202, n=24, k=512`): `q4_K`, `q5_K`, `q6_K`, `q8_0` (4/4 OK)
 - Dense `MUL_MAT` (`m=1000, n=21, k=2304`): `q4_K`, `q5_K`, `q6_K`, `q8_0` (4/4 OK)
@@ -94,6 +94,7 @@ Validated with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` through `./bench
 ## Scope and limits
 
 - Single-GPU measurement (RX 6800 XT / RDNA 2 on Mesa RADV) under locked `COMPUTE` clocks; `auto`-clock confirmation and other GPUs (RDNA 3/4, Intel Arc, NVIDIA) are unmeasured.
-- The `BK_STEP = 4` and LDS indexing changes in `mul_mmq.comp` affect all GPUs using integer-dot `mul_mmq`; `ggml_vk_matmul_int_shmem_support` gates larger tiles when shared memory is smaller than 32 KiB.
+- Cross-GPU shader impact: `BK_STEP = 4` for `MUL_MAT_ID`, bank-conflict-free LDS indexing in `mul_mmq.comp`, and dropping dense `Q5_K`/`Q6_K` `BK_STEP` from `4` to `2` in `mul_mmq_shmem_types.glsl` affect every GPU running integer-dot `mul_mmq` (`ggml_vk_matmul_int_shmem_support` still gates larger tiles on devices with less than 32 KiB shared memory). Dense (non-MoE) end-to-end prefill was not benchmarked with this patch alone.
 - The `128x64` `l_warptile_mmqid_int*` tile is gated strictly to `AMD_RDNA2`.
+- Stacking note: [results/llama-moe-rdna2.patch](llama-moe-rdna2.patch) targets stock `efa8709` independently and does not stack cleanly on top of [results/llama-prefill-rdna2.patch](llama-prefill-rdna2.patch) (both edit the same `mul_mmq.comp` and `mul_mmq_shmem_types.glsl` hunks, and once `ggml_vk_amd_large_tile_supported` returns `true` for RDNA 2, the earlier AMD `else if` branch shadows the new `AMD_RDNA2` `mmqid` branch).
 - Only `Q4_K_M` (`Q4_K` + `Q6_K`) end-to-end MoE throughput was benchmarked; larger MoE models and non-K quantizations (`Q4_0`, `Q8_0`, `IQ4_XS`) remain to be measured.

@@ -1,0 +1,441 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index be7d5bf..0d027b6 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -599,6 +599,8 @@ static constexpr std::initializer_list<ggml_op> rms_norm_mul_add_mul_pattern { G
+ 
+ static constexpr std::initializer_list<ggml_op> rms_norm_mul_add_pattern     { GGML_OP_RMS_NORM, GGML_OP_MUL, GGML_OP_ADD };
+ 
++static constexpr std::initializer_list<ggml_op> norm_mul_add_pattern         { GGML_OP_NORM, GGML_OP_MUL, GGML_OP_ADD };
++
+ static constexpr std::initializer_list<ggml_op> rms_norm_mul_rope_view_set_rows_pattern { GGML_OP_RMS_NORM, GGML_OP_MUL, GGML_OP_ROPE, GGML_OP_VIEW, GGML_OP_SET_ROWS };
+ 
+ static constexpr std::initializer_list<ggml_op> rms_norm_view_set_rows_pattern { GGML_OP_RMS_NORM, GGML_OP_VIEW, GGML_OP_SET_ROWS };
+@@ -694,6 +696,12 @@ enum rms_norm_mode {
+     RMS_NORM_COUNT,
+ };
+ 
++enum norm_mode {
++    NORM_MUL,
++    NORM_MUL_ADD,
++    NORM_COUNT,
++};
++
+ static constexpr std::initializer_list<std::array<int, 3>> rope_view_set_rows_edges {
+     { 1, 0, 0 }, // view->src[0]     == rope
+     { 2, 0, 1 }, // set_rows->src[0] == view
+@@ -945,7 +953,10 @@ struct vk_device_struct {
+     // [src0 0=fp32,1=fp16][dst]
+     vk_pipeline pipeline_set_rows_i32[2][GGML_TYPE_COUNT];
+     vk_pipeline pipeline_set_rows_i64[2][GGML_TYPE_COUNT];
+-    vk_pipeline pipeline_norm_f32;
++    // [mul]
++    std::array<vk_pipeline, 3> pipeline_norm[2];
++    // [c_broadcast]
++    std::array<vk_pipeline, 3> pipeline_norm_mul_add[2];
+     vk_pipeline pipeline_group_norm_f32;
+     // [src/dst 0=fp32,1=bf16][mul]
+     std::array<vk_pipeline, 3> pipeline_rms_norm[2][2];
+@@ -1410,6 +1421,7 @@ struct ggml_backend_vk_context {
+     bool fused_topk_qsa {};
+     bool fused_hc_post_gate {};
+     rms_norm_mode fused_rms_norm_mode {RMS_NORM_COUNT};
++    norm_mode fused_norm_mode {NORM_COUNT};
+ 
+     // for GGML_VK_PERF_LOGGER
+     std::unique_ptr<vk_perf_logger> perf_logger;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index f0b5442..3305c84 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -3886,7 +3886,6 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+     }
+     ggml_vk_create_pipeline(device, device->pipeline_mul_mat_vec_nc_f16_f32, "mul_mat_vec_nc_f16_f32", mul_mat_vec_nc_f16_f32_len, mul_mat_vec_nc_f16_f32_data, "main", mul_mat_vec_num_bindings, sizeof(vk_mat_vec_nc_push_constants), {1, 1, 1}, {}, 1);
+ 
+-    ggml_vk_create_pipeline(device, device->pipeline_norm_f32, "norm_f32", norm_f32_len, norm_f32_data, "main", 2, sizeof(vk_op_unary_push_constants), {1, 1, 1}, {}, 1, true);
+     ggml_vk_create_pipeline(device, device->pipeline_group_norm_f32, "group_norm_f32", group_norm_f32_len, group_norm_f32_data, "main", 2, sizeof(vk_op_push_constants), {1, 1, 1}, {}, 1);
+ 
+     const bool rms_subgroups = (device->vendor_id == VK_VENDOR_ID_INTEL || device->vendor_id == VK_VENDOR_ID_NVIDIA || device->vendor_id == VK_VENDOR_ID_AMD) && device->subgroup_arithmetic && device->subgroup_require_full_support;
+@@ -3898,6 +3897,10 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+     for (uint32_t i = 0; i < 3; ++i) {
+         const uint32_t block_size = 128u << i;
+         const std::string suffix = "_" + std::to_string(block_size);
++        ggml_vk_create_pipeline2(device, device->pipeline_norm[0][i], "norm_f32" + suffix, RMS_SHADER(norm_f32), "main", 3, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 0, 0, block_size, 0}, 1, true, rms_subgroups);
++        ggml_vk_create_pipeline2(device, device->pipeline_norm[1][i], "norm_mul_f32" + suffix, RMS_SHADER(norm_f32), "main", 3, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 1, 0, block_size, 0}, 1, true, rms_subgroups);
++        ggml_vk_create_pipeline2(device, device->pipeline_norm_mul_add[0][i], "norm_mul_add_f32" + suffix, RMS_SHADER(norm_mul_add_f32), "main", 4, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 1, 1, block_size, 0}, 1, true, rms_subgroups);
++        ggml_vk_create_pipeline2(device, device->pipeline_norm_mul_add[1][i], "norm_mul_add_bcast_f32" + suffix, RMS_SHADER(norm_mul_add_f32), "main", 4, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 1, 1, block_size, 1}, 1, true, rms_subgroups);
+         ggml_vk_create_pipeline2(device, device->pipeline_rms_norm[0][0][i], "rms_norm_f32" + suffix, RMS_SHADER(rms_norm_f32), "main", 4, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 0, 0, block_size, rms_unroll}, 1, true, rms_subgroups);
+         ggml_vk_create_pipeline2(device, device->pipeline_rms_norm[0][1][i], "rms_norm_mul_f32" + suffix, RMS_SHADER(rms_norm_f32), "main", 4, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 1, 0, block_size, rms_unroll}, 1, true, rms_subgroups);
+         ggml_vk_create_pipeline2(device, device->pipeline_rms_norm[1][0][i], "rms_norm_bf16" + suffix, RMS_SHADER(rms_norm_bf16), "main", 4, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 0, 0, block_size, rms_unroll}, 1, true, rms_subgroups);
+@@ -10744,7 +10747,7 @@ static vk_pipeline ggml_vk_op_get_pipeline(ggml_backend_vk_context * ctx, const
+         return nullptr;
+     case GGML_OP_NORM:
+         if (src0->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32) {
+-            return ctx->device->pipeline_norm_f32;
++            return ggml_vk_rms_norm_pipeline(ctx->device->pipeline_norm[ctx->fused_norm_mode == NORM_MUL], src0->ne[0]);
+         }
+         return nullptr;
+     case GGML_OP_GROUP_NORM:
+@@ -12776,12 +12779,61 @@ void ggml_vk_silu_back(ggml_backend_vk_context * ctx, vk_context& subctx, const
+     ggml_vk_op_f32<vk_op_push_constants>(ctx, subctx, src0, src1, nullptr, nullptr, dst, GGML_OP_SILU_BACK, { (uint32_t)ggml_nelements(src0), 0, 0.0f, 0.0f, 0.0f, 0.0f });
+ }
+ 
+-void ggml_vk_norm(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * src0, ggml_tensor * dst) {
+-    float * op_params = (float *)dst->op_params;
+-    vk_op_unary_push_constants p = vk_op_unary_push_constants_init(src0, dst);
+-    p.param1 = op_params[0];
++static void ggml_vk_norm(ggml_backend_vk_context * ctx, vk_context& subctx, const struct ggml_cgraph * cgraph, int node_idx) {
++    ggml_tensor * norm = cgraph->nodes[node_idx];
++    const ggml_tensor * src0 = norm->src[0];
++    float eps = 0.0f;
++    memcpy(&eps, norm->op_params, sizeof(float));
+ 
+-    ggml_vk_op_f32(ctx, subctx, src0, nullptr, nullptr, nullptr, dst, GGML_OP_NORM, std::move(p));
++    const std::array<uint32_t, 3> grid = {
++        (uint32_t)src0->ne[1],
++        std::min((uint32_t)src0->ne[2], ctx->device->properties.limits.maxComputeWorkGroupCount[1]),
++        std::min((uint32_t)src0->ne[3], ctx->device->properties.limits.maxComputeWorkGroupCount[2]),
++    };
++
++    if (ctx->fused_norm_mode == NORM_MUL_ADD) {
++        GGML_ASSERT(ctx->num_additional_fused_ops == 2);
++        ggml_tensor * mul = cgraph->nodes[node_idx + 1];
++        ggml_tensor * add = cgraph->nodes[node_idx + 2];
++        const ggml_tensor * weight = mul->src[0] == norm ? mul->src[1] : mul->src[0];
++        const ggml_tensor * bias = add->src[0] == mul ? add->src[1] : add->src[0];
++        const bool c_broadcast = !ggml_are_same_shape(add, bias);
++
++        vk_op_binary_push_constants pc = ggml_vk_rms_norm_push_constants(src0, weight, add, eps, 0);
++        init_pushconst_tensor_offsets(ctx, pc, src0, weight, bias, nullptr, add);
++
++        vk_pipeline pipeline = ggml_vk_rms_norm_pipeline(ctx->device->pipeline_norm_mul_add[c_broadcast], src0->ne[0]);
++        ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
++        ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
++            {
++                ggml_vk_tensor_subbuffer(ctx, src0, true),
++                ggml_vk_tensor_subbuffer(ctx, weight, true),
++                ggml_vk_tensor_subbuffer(ctx, add, true),
++                ggml_vk_tensor_subbuffer(ctx, bias),
++            }, pc, grid);
++        return;
++    }
++
++    const ggml_tensor * weight = src0;
++    ggml_tensor * dst = norm;
++    const bool do_mul = ctx->fused_norm_mode == NORM_MUL;
++    if (do_mul) {
++        GGML_ASSERT(ctx->num_additional_fused_ops == 1);
++        dst = cgraph->nodes[node_idx + 1];
++        weight = dst->src[0] == norm ? dst->src[1] : dst->src[0];
++    }
++
++    vk_op_binary_push_constants pc = ggml_vk_rms_norm_push_constants(src0, weight, dst, eps, 0);
++    init_pushconst_tensor_offsets(ctx, pc, src0, weight, nullptr, nullptr, dst);
++
++    vk_pipeline pipeline = ggml_vk_rms_norm_pipeline(ctx->device->pipeline_norm[do_mul], src0->ne[0]);
++    ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
++    ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
++        {
++            ggml_vk_tensor_subbuffer(ctx, src0, true),
++            ggml_vk_tensor_subbuffer(ctx, weight, true),
++            ggml_vk_tensor_subbuffer(ctx, dst, true),
++        }, pc, grid);
+ }
+ 
+ void ggml_vk_group_norm(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * src0, ggml_tensor * dst) {
+@@ -14582,7 +14634,7 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+ 
+         break;
+     case GGML_OP_NORM:
+-        ggml_vk_norm(ctx, compute_ctx, src0, node);
++        ggml_vk_norm(ctx, compute_ctx, cgraph, node_idx);
+ 
+         break;
+     case GGML_OP_GROUP_NORM:
+@@ -15681,6 +15733,45 @@ bool ggml_vk_can_fuse(const ggml_backend_vk_context * ctx, const struct ggml_cgr
+         return false;
+     }
+ 
++    if ((ops.size() == 2 || ops.size() == 3) &&
++        ops.begin()[0] == GGML_OP_NORM && ops.begin()[1] == GGML_OP_MUL) {
++        const ggml_tensor *norm = cgraph->nodes[node_idx];
++        const ggml_tensor *mul = cgraph->nodes[node_idx + 1];
++
++        if (norm->type != GGML_TYPE_F32 ||
++            mul->src[0]->type != GGML_TYPE_F32 ||
++            mul->src[1]->type != GGML_TYPE_F32 ||
++            mul->type != GGML_TYPE_F32) {
++            return false;
++        }
++        if (norm == mul->src[1] && !ggml_are_same_shape(mul->src[0], norm)) {
++            return false;
++        }
++        if (!ggml_is_contiguous_rows(mul->src[0]) || !ggml_is_contiguous_rows(mul->src[1]) ||
++            !ggml_is_contiguous(mul)) {
++            return false;
++        }
++
++        if (ops.size() == 3) {
++            if (ops.begin()[2] != GGML_OP_ADD) {
++                return false;
++            }
++            const ggml_tensor *add = cgraph->nodes[node_idx + 2];
++            const ggml_tensor *bias = add->src[0] == mul ? add->src[1] : add->src[0];
++            if (add->src[0] != mul && add->src[1] != mul) {
++                return false;
++            }
++            const bool same_shape = ggml_are_same_shape(add, bias);
++            const bool bcast_1d = bias->ne[0] == add->ne[0] && ggml_nrows(bias) == 1;
++            if (bias->type != GGML_TYPE_F32 || add->type != GGML_TYPE_F32 ||
++                (!same_shape && !bcast_1d) ||
++                !ggml_is_contiguous(bias) || !ggml_is_contiguous(add) ||
++                get_misalign_bytes(ctx, bias) != 0 || get_misalign_bytes(ctx, add) != 0) {
++                return false;
++            }
++        }
++    }
++
+     if ((ops.size() == 2 || ops.size() == 3 || ops.size() == 4) &&
+         ops.begin()[0] == GGML_OP_RMS_NORM && ops.begin()[1] == GGML_OP_MUL) {
+         // additional constraints specific to this fusion
+@@ -16565,6 +16656,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+         ctx->fused_topk_qsa = false;
+         ctx->fused_hc_post_gate = false;
+         ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
++        ctx->fused_norm_mode = NORM_COUNT;
+         const char *fusion_string {};
+         if (!ctx->device->disable_fusion) {
+             uint32_t num_adds = ggml_vk_fuse_multi_add(ctx, cgraph, i);
+@@ -16652,6 +16744,17 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 // they are overwritten, and one workgroup per row. So close enough.
+                 op_srcs_fused_elementwise[0] = true;
+                 op_srcs_fused_elementwise[1] = true;
++            } else if (ggml_vk_can_fuse(ctx, cgraph, i, norm_mul_add_pattern)) {
++                ctx->num_additional_fused_ops = 2;
++                ctx->fused_norm_mode = NORM_MUL_ADD;
++                fusion_string = "NORM_MUL_ADD";
++                std::fill_n(op_srcs_fused_elementwise, 3, true);
++            } else if (ggml_vk_can_fuse(ctx, cgraph, i, { GGML_OP_NORM, GGML_OP_MUL })) {
++                ctx->num_additional_fused_ops = 1;
++                ctx->fused_norm_mode = NORM_MUL;
++                fusion_string = "NORM_MUL";
++                op_srcs_fused_elementwise[0] = true;
++                op_srcs_fused_elementwise[1] = true;
+             } else if (ggml_vk_can_fuse(ctx, cgraph, i, { GGML_OP_UNARY, GGML_OP_MUL })) {
+                 ctx->num_additional_fused_ops = 1;
+                 switch (ggml_get_unary_op(cgraph->nodes[i])) {
+@@ -16807,6 +16910,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 ctx->fused_topk_qsa = false;
+                 ctx->fused_hc_post_gate = false;
+                 ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
++                ctx->fused_norm_mode = NORM_COUNT;
+                 fusion_string = nullptr;
+             }
+         }
+@@ -17063,6 +17167,9 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+         if (keep_pattern(rms_norm_mul_add_pattern)) {
+             continue;
+         }
++        if (keep_pattern(norm_mul_add_pattern)) {
++            continue;
++        }
+         if (keep_pattern(rms_norm_mul_rope_view_set_rows_pattern)) {
+             continue;
+         }
+@@ -17114,6 +17221,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+                 in_qsa_pattern(j) ||
+                 match_pattern(rms_norm_mul_add_mul_pattern, j) ||
+                 match_pattern(rms_norm_mul_add_pattern, j) ||
++                match_pattern(norm_mul_add_pattern, j) ||
+                 match_pattern(rms_norm_mul_rope_view_set_rows_pattern, j) ||
+                 match_pattern(rms_norm_view_set_rows_pattern, j) ||
+                 match_pattern(rope_view_set_rows_pattern, j) ||
+@@ -17125,6 +17233,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+                 if (!used[c] &&
+                     is_src_of(graph->nodes[j], graph->nodes[c]) &&
+                     !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_RMS_NORM && graph->nodes[j]->op == GGML_OP_MUL && empty_or_scheduled_between(c+1, j)) &&
++                    !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_NORM && graph->nodes[j]->op == GGML_OP_MUL && empty_or_scheduled_between(c+1, j)) &&
+                     !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_UNARY && graph->nodes[j]->op == GGML_OP_MUL && empty_or_scheduled_between(c+1, j)) &&
+                     !(j == c+1 && c == current_set.back() && graph->nodes[c]->op == GGML_OP_MUL_MAT && graph->nodes[j]->op == GGML_OP_ADD) &&
+                     !(j == c+1 && c == current_set.back() && graph->nodes[c]->op == GGML_OP_MUL_MAT_ID && graph->nodes[j]->op == GGML_OP_ADD_ID) &&
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/norm.comp b/ggml/src/ggml-vulkan/vulkan-shaders/norm.comp
+index ebf9c44..a8c62a5 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/norm.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/norm.comp
+@@ -1,46 +1,128 @@
+ #version 450
+ 
++#include "generic_binary_head.glsl"
+ #include "types.glsl"
+-#include "generic_unary_head.glsl"
+ 
+ #extension GL_EXT_control_flow_attributes : enable
+-#define BLOCK_SIZE 512
++#if USE_SUBGROUP_ADD
++#extension GL_KHR_shader_subgroup_basic : require
++#extension GL_KHR_shader_subgroup_arithmetic : require
++#endif
+ 
+-layout(local_size_x = BLOCK_SIZE, local_size_y = 1, local_size_z = 1) in;
++layout (constant_id = 1) const bool do_multiply = false;
++layout (constant_id = 2) const bool do_add = false;
++layout (constant_id = 3) const int BLOCK_SIZE = 512;
++layout (constant_id = 4) const bool c_broadcast = false;
++layout(local_size_x_id = 3, local_size_y = 1, local_size_z = 1) in;
+ 
+-shared vec2 sum[BLOCK_SIZE];
++#if NORM_ADD_FUSION
++layout (binding = 3) readonly buffer C {C_TYPE data_c[];};
++#endif
++
++shared vec2 sumsh[BLOCK_SIZE];
+ 
+ void main() {
+-    const uint row = gl_WorkGroupID.z * 262144 + gl_WorkGroupID.y * 512 + gl_WorkGroupID.x;
+-    const uint tid = gl_LocalInvocationID.x;
++    const uint ncols     = p.ne00;
++    const uint nrows     = gl_NumWorkGroups.x;
++    const uint nchannels = p.ne02;
++    const uint nsamples  = p.ne03;
+ 
+-    if (row >= p.ne01 * p.ne02 * p.ne03) { return; }
++    const uint row       = gl_WorkGroupID.x;
++    const uint tid       = gl_LocalInvocationID.x;
+ 
+-    const uint a_base = get_aoffset() + src0_idx(row * p.ne00);
+-    const uint d_base = get_doffset() + dst_idx(row * p.ne10);
++    for (uint samp = gl_WorkGroupID.z; samp < nsamples; samp += gl_NumWorkGroups.z) {
++        for (uint channel = gl_WorkGroupID.y; channel < nchannels; channel += gl_NumWorkGroups.y) {
++            barrier();
+ 
+-    sum[tid] = vec2(0.0f, 0.0f);
++            const uint a_offset = samp * p.nb03 + channel * p.nb02 + row * p.nb01 + get_aoffset();
++            const uint b_offset = do_multiply ? (src1_idx(0, row, channel, samp) + get_boffset()) : 0u;
++            const uint d_offset = do_multiply
++                ? (((samp * nchannels + channel) * nrows + row) * ncols + get_doffset())
++                : (samp * p.nb23 + channel * p.nb22 + row * p.nb21 + get_doffset());
++#if NORM_ADD_FUSION
++            const uint c_offset = c_broadcast ? 0u : ((samp * nchannels + channel) * nrows + row) * ncols;
++#endif
+ 
+-    [[unroll]] for (uint i0 = tid; i0 < p.ne00; i0 += BLOCK_SIZE) {
+-        const float xi = float(data_a[a_base + i0*p.nb00]);
+-        sum[tid].x += xi;
+-        sum[tid].y += xi * xi;
+-    }
++            float sum_x = 0.0f;
++            float sum_xx = 0.0f;
+ 
+-    // sum up partial sums and write back result
+-    barrier();
+-    [[unroll]] for (int s = BLOCK_SIZE / 2; s > 0; s >>= 1) {
+-        if (tid < s) {
+-            sum[tid] += sum[tid + s];
++            if (do_multiply) {
++                for (uint col = tid; col < ncols; col += BLOCK_SIZE) {
++                    const float xi = float(data_a[a_offset + col]);
++                    sum_x += xi;
++                    sum_xx += xi * xi;
++                }
++            } else {
++                for (uint col = tid; col < ncols; col += BLOCK_SIZE) {
++                    const float xi = float(data_a[a_offset + col * p.nb00]);
++                    sum_x += xi;
++                    sum_xx += xi * xi;
++                }
++            }
++
++#if USE_SUBGROUP_ADD
++            sum_x = subgroupAdd(sum_x);
++            sum_xx = subgroupAdd(sum_xx);
++            if (subgroupElect()) {
++                sumsh[gl_SubgroupID] = vec2(sum_x, sum_xx);
++            }
++            barrier();
++            vec2 total = vec2(0.0f);
++            if (gl_NumSubgroups <= 4) {
++                [[unroll]] for (uint i = 0; i < gl_NumSubgroups; ++i) {
++                    total += sumsh[i];
++                }
++            } else {
++                for (uint i = gl_SubgroupInvocationID; i < gl_NumSubgroups; i += gl_SubgroupSize) {
++                    total += sumsh[i];
++                }
++                total = vec2(subgroupAdd(total.x), subgroupAdd(total.y));
++            }
++#else
++            sumsh[tid] = vec2(sum_x, sum_xx);
++            barrier();
++            [[unroll]] for (int s = BLOCK_SIZE / 2; s > 0; s >>= 1) {
++                if (tid < s) {
++                    sumsh[tid] += sumsh[tid + s];
++                }
++                barrier();
++            }
++            const vec2 total = sumsh[0];
++#endif
++
++            const float mean = total.x / float(ncols);
++            const float var = max(total.y / float(ncols) - mean * mean, 0.0f);
++            const float inv_std = inversesqrt(var + p.param1);
++
++            if (do_multiply) {
++                if (ncols > p.ne10) {
++                    for (uint col = tid; col < ncols; col += BLOCK_SIZE) {
++                        float val = (float(data_a[a_offset + col]) - mean) * inv_std;
++                        val *= float(data_b[b_offset + fastmod(col, p.ne10)]);
++#if NORM_ADD_FUSION
++                        if (do_add) {
++                            val += float(data_c[c_offset + col]);
++                        }
++#endif
++                        data_d[d_offset + col] = D_TYPE(val);
++                    }
++                } else {
++                    for (uint col = tid; col < ncols; col += BLOCK_SIZE) {
++                        float val = (float(data_a[a_offset + col]) - mean) * inv_std;
++                        val *= float(data_b[b_offset + col]);
++#if NORM_ADD_FUSION
++                        if (do_add) {
++                            val += float(data_c[c_offset + col]);
++                        }
++#endif
++                        data_d[d_offset + col] = D_TYPE(val);
++                    }
++                }
++            } else {
++                for (uint col = tid; col < ncols; col += BLOCK_SIZE) {
++                    data_d[d_offset + col * p.nb20] = D_TYPE((float(data_a[a_offset + col * p.nb00]) - mean) * inv_std);
++                }
++            }
+         }
+-        barrier();
+-    }
+-
+-    const float mean = sum[0].x / p.ne00;
+-    const float var = sum[0].y / p.ne00 - mean * mean;
+-    const float inv_std = inversesqrt(var + p.param1);
+-
+-    [[unroll]] for (uint i0 = tid; i0 < p.ne00; i0 += BLOCK_SIZE) {
+-        data_d[d_base + i0*p.nb10] = D_TYPE((float(data_a[a_base + i0*p.nb00]) - mean) * inv_std);
+     }
+ }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index a905b7c..f3538a5 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -882,12 +882,13 @@ void process_shaders() {
+     string_to_spv("mul_mat_vec_nc_f16_f32", "mul_mat_vec_nc.comp", {{"A_TYPE", "float16_t"}, {"A_TYPEV4", "f16vec4"}, {"B_TYPE", "float"}, {"B_TYPEV4", "vec4"}, {"D_TYPE", "float"}});
+ 
+     // Norms
+-    string_to_spv("norm_f32", "norm.comp", merge_maps(base_dict, {{"A_TYPE", "float"}, {"D_TYPE", "float"}}));
+     string_to_spv("group_norm_f32", "group_norm.comp", merge_maps(base_dict, {{"A_TYPE", "float"}, {"D_TYPE", "float"}}));
+     for (bool use_subgroups : {false, true}) {
+         const std::string suffix = use_subgroups ? "_subgroup" : "";
+         const auto rms_dict = merge_maps(base_dict, {{"A_TYPE", "float"}, {"B_TYPE", "float"}, {"C_TYPE", "float"}, {"D_TYPE", "float"}, {"USE_SUBGROUP_ADD", use_subgroups ? "1" : "0"}});
+         const auto rms_bf16_dict = merge_maps(base_dict, {{"A_TYPE", "uint16_t"}, {"B_TYPE", "float"}, {"C_TYPE", "float"}, {"D_TYPE", "uint16_t"}, {"DATA_A_BF16", "1"}, {"DATA_D_BF16", "1"}, {"USE_SUBGROUP_ADD", use_subgroups ? "1" : "0"}});
++        string_to_spv("norm_f32" + suffix, "norm.comp", rms_dict);
++        string_to_spv("norm_mul_add_f32" + suffix, "norm.comp", merge_maps(rms_dict, {{"NORM_ADD_FUSION", "1"}}));
+         string_to_spv("rms_norm_f32" + suffix, "rms_norm.comp", rms_dict);
+         string_to_spv("rms_norm_bf16" + suffix, "rms_norm.comp", rms_bf16_dict);
+         string_to_spv("rms_norm_mul_add_f32" + suffix, "rms_norm.comp", merge_maps(rms_dict, {{"RMS_NORM_ADD_FUSION", "1"}}));

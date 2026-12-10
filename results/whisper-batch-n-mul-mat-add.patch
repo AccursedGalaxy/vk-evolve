@@ -1,0 +1,177 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index be7d5bf..0a5494d 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1202,6 +1202,8 @@ typedef std::vector<vk_submission> vk_sequence;
+ #define MAT_VEC_FUSION_FLAGS_WEIGHT_SCALE 0x10
+ #define MAT_VEC_FUSION_FLAGS_WEIGHT_SCALE_VEC 0x20
+ #define MAT_VEC_FUSION_FLAGS_WEIGHT_SCALE_2D 0x40
++#define MAT_VEC_FUSION_FLAGS_BIAS0_BCAST 0x80
++#define MAT_VEC_FUSION_FLAGS_BIAS1_BCAST 0x100
+ 
+ struct vk_staging_memcpy {
+     vk_staging_memcpy(void * _dst, const void * _src, size_t _n) : dst(_dst), src(_src), n(_n) {}
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index f0b5442..a879ff3 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -8098,6 +8098,9 @@ static void ggml_vk_mul_mat_vec_q_f16(ggml_backend_vk_context * ctx, vk_context&
+ 
+         d_F0 = ggml_vk_tensor_subbuffer(ctx, bias);
+         fusion_flags |= MAT_VEC_FUSION_FLAGS_BIAS0;
++        if (!ggml_are_same_shape(dst, bias)) {
++            fusion_flags |= MAT_VEC_FUSION_FLAGS_BIAS0_BCAST;
++        }
+     }
+ 
+     vk_subbuffer d_F1 = d_D;
+@@ -8107,6 +8110,9 @@ static void ggml_vk_mul_mat_vec_q_f16(ggml_backend_vk_context * ctx, vk_context&
+ 
+         d_F1 = ggml_vk_tensor_subbuffer(ctx, bias);
+         fusion_flags |= MAT_VEC_FUSION_FLAGS_BIAS1;
++        if (!ggml_are_same_shape(dst, bias)) {
++            fusion_flags |= MAT_VEC_FUSION_FLAGS_BIAS1_BCAST;
++        }
+     }
+ 
+     // fold weight scale (src[2]) via the F0 slot, free since scaled matmuls don't fuse
+@@ -15755,42 +15761,52 @@ bool ggml_vk_can_fuse(const ggml_backend_vk_context * ctx, const struct ggml_cgr
+         }
+     }
+ 
+-    auto const &mm_add_ok = [&](const ggml_tensor *mul, const ggml_tensor *add) {
+-        const ggml_tensor *bias = add->src[0] == mul ? add->src[1] : add->src[0];
+-
+-        // mat-vec only
+-        if (ggml_nrows(mul) != 1) {
+-            return false;
+-        }
+-        // shaders assume the types match
+-        if (mul->type != bias->type) {
+-            return false;
+-        }
+-        // shaders reuse the D shape for bias
+-        if (!ggml_are_same_shape(mul, bias) ||
+-            !ggml_are_same_stride(mul, bias)) {
+-            return false;
+-        }
+-        // unaligned bias isn't handled
+-        if (get_misalign_bytes(ctx, bias) != 0) {
+-            return false;
+-        }
+-        return true;
+-    };
+-
+     if ((ops.size() == 2 || ops.size() == 3) && ops.begin()[0] == GGML_OP_MUL_MAT && ops.begin()[1] == GGML_OP_ADD) {
+         // additional constraints specific to this fusion
+         const ggml_tensor *mul = cgraph->nodes[node_idx];
+         const ggml_tensor *add = cgraph->nodes[node_idx + 1];
++        const ggml_tensor *src0 = mul->src[0];
++        const ggml_tensor *src1 = mul->src[1];
+ 
+-        if (!mm_add_ok(mul, add)) {
++        const bool is_single_row = ggml_nrows(mul) == 1;
++        const bool is_batch_n_mv = !is_single_row &&
++            mul->ne[1] <= ggml_vk_mul_mat_vec_max_cols(ctx->device) &&
++            mul->ne[2] == 1 && mul->ne[3] == 1 &&
++            src1->ne[2] * src1->ne[3] == 1 &&
++            ggml_is_contiguous(mul) &&
++            ggml_nbytes(src0) <= ctx->device->properties.limits.maxStorageBufferRange &&
++            !ggml_vk_can_use_fwht(ctx, src1, mul) &&
++            (src0->type == GGML_TYPE_F32 || src0->type == GGML_TYPE_F16 || src0->type == GGML_TYPE_BF16 ||
++             src0->type == GGML_TYPE_F8_E4M3 || ggml_is_quantized(src0->type));
++
++        if (!is_single_row && !is_batch_n_mv) {
++            return false;
++        }
++
++        auto const &mm_add_ok_n = [&](const ggml_tensor *prev, const ggml_tensor *a) {
++            const ggml_tensor *bias = a->src[0] == prev ? a->src[1] : a->src[0];
++            if (prev->type != bias->type) {
++                return false;
++            }
++            const bool same_shape = ggml_are_same_shape(prev, bias) && ggml_are_same_stride(prev, bias);
++            const bool bcast_1d = is_batch_n_mv && bias->ne[0] == prev->ne[0] && ggml_nrows(bias) == 1 && ggml_is_contiguous(bias);
++            if (!same_shape && !bcast_1d) {
++                return false;
++            }
++            if (get_misalign_bytes(ctx, bias) != 0) {
++                return false;
++            }
++            return true;
++        };
++
++        if (!mm_add_ok_n(mul, add)) {
+             return false;
+         }
+         if (ops.size() == 3) {
+             if (ops.begin()[2] != GGML_OP_ADD) {
+                 return false;
+             }
+-            if (!mm_add_ok(add, cgraph->nodes[node_idx + 2])) {
++            if (!mm_add_ok_n(add, cgraph->nodes[node_idx + 2])) {
+                 return false;
+             }
+         }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl
+index e080ff0..f2d8088 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl
+@@ -132,10 +132,12 @@ void reduce_result(inout FLOAT_TYPE temp[NUM_COLS][NUM_ROWS], const in uint32_t
+                 }
+ #else
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS0) != 0) {
+-                    temp[j][n] += FLOAT_TYPE(data_fuse0[j*p.batch_stride_d + d_offset + first_row + n]);
++                    const uint f0_idx = ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS0_BCAST) != 0) ? (first_row + n) : (j*p.batch_stride_d + d_offset + first_row + n);
++                    temp[j][n] += FLOAT_TYPE(data_fuse0[f0_idx]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS1) != 0) {
+-                    temp[j][n] += FLOAT_TYPE(data_fuse1[j*p.batch_stride_d + d_offset + first_row + n]);
++                    const uint f1_idx = ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS1_BCAST) != 0) ? (first_row + n) : (j*p.batch_stride_d + d_offset + first_row + n);
++                    temp[j][n] += FLOAT_TYPE(data_fuse1[f1_idx]);
+                 }
+ #endif
+                 data_d[j*p.batch_stride_d + d_offset + first_row + n] = D_TYPE(temp[j][n]);
+@@ -191,10 +193,12 @@ void reduce_result(FLOAT_TYPE temp[NUM_COLS][NUM_ROWS], const in uint32_t d_offs
+                 }
+ #else
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS0) != 0) {
+-                    temp[j][n] += FLOAT_TYPE(data_fuse0[j*p.batch_stride_d + d_offset + first_row + n]);
++                    const uint f0_idx = ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS0_BCAST) != 0) ? (first_row + n) : (j*p.batch_stride_d + d_offset + first_row + n);
++                    temp[j][n] += FLOAT_TYPE(data_fuse0[f0_idx]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS1) != 0) {
+-                    temp[j][n] += FLOAT_TYPE(data_fuse1[j*p.batch_stride_d + d_offset + first_row + n]);
++                    const uint f1_idx = ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS1_BCAST) != 0) ? (first_row + n) : (j*p.batch_stride_d + d_offset + first_row + n);
++                    temp[j][n] += FLOAT_TYPE(data_fuse1[f1_idx]);
+                 }
+ #endif
+                 data_d[j*p.batch_stride_d + d_offset + first_row + n] = D_TYPE(temp[j][n]);
+@@ -240,10 +244,12 @@ void reduce_result(FLOAT_TYPE temp[NUM_COLS][NUM_ROWS], const in uint32_t d_offs
+                 }
+ #else
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS0) != 0) {
+-                    tmpsh[j][n][0] += FLOAT_TYPE(data_fuse0[j*p.batch_stride_d + d_offset + first_row + n]);
++                    const uint f0_idx = ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS0_BCAST) != 0) ? (first_row + n) : (j*p.batch_stride_d + d_offset + first_row + n);
++                    tmpsh[j][n][0] += FLOAT_TYPE(data_fuse0[f0_idx]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS1) != 0) {
+-                    tmpsh[j][n][0] += FLOAT_TYPE(data_fuse1[j*p.batch_stride_d + d_offset + first_row + n]);
++                    const uint f1_idx = ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_BIAS1_BCAST) != 0) ? (first_row + n) : (j*p.batch_stride_d + d_offset + first_row + n);
++                    tmpsh[j][n][0] += FLOAT_TYPE(data_fuse1[f1_idx]);
+                 }
+ #endif
+                 data_d[j*p.batch_stride_d + d_offset + first_row + n] = D_TYPE(tmpsh[j][n][0]);
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_iface.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_iface.glsl
+index 19fefd5..569a0c6 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_iface.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_iface.glsl
+@@ -9,6 +9,8 @@
+ #define MAT_VEC_FUSION_FLAGS_WEIGHT_SCALE 0x10
+ #define MAT_VEC_FUSION_FLAGS_WEIGHT_SCALE_VEC 0x20
+ #define MAT_VEC_FUSION_FLAGS_WEIGHT_SCALE_2D 0x40
++#define MAT_VEC_FUSION_FLAGS_BIAS0_BCAST 0x80
++#define MAT_VEC_FUSION_FLAGS_BIAS1_BCAST 0x100
+ 
+ layout (binding = 0) readonly buffer A {A_TYPE data_a[];};
+ #if defined(A_TYPEV4)

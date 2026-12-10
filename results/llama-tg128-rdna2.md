@@ -56,7 +56,7 @@ Confirmed after resetting `pp_power_profile_mode` to `0` (`BOOTUP_DEFAULT`) and 
 
 ### Additional quantizations (`Q4_0` and `Q8_0`, default `auto` + `BOOTUP_DEFAULT`, `f16` KV)
 
-Measured back-to-back on `qwen2.5-3b-instruct` requantized locally with `llama-quantize --allow-requantize` to `Q4_0` (1.86 GiB) and `Q8_0` (3.36 GiB) under default `auto` + `BOOTUP_DEFAULT` (`pp_dpm_mclk` state 3, 1000 MHz under load):
+Measured back-to-back on `qwen2.5-3b-instruct` requantized locally from `Q4_K_M` with `llama-quantize --allow-requantize` to `Q4_0` (1.86 GiB) and `Q8_0` (3.36 GiB) under default `auto` + `BOOTUP_DEFAULT` (`pp_dpm_mclk` state 3, 1000 MHz under load). Because these files are requantized from `Q4_K_M`, exact per-tensor quant types (such as `output.weight` staying `q6_K` in `Q4_0`) may not match official `Q4_0`/`Q8_0` GGUFs, though the stock vs. patched speed comparison on the same files still holds:
 
 | Quant | Test | Stock `efa8709` (t/s) | Patched (t/s) | Delta |
 | --- | --- | ---: | ---: | ---: |
@@ -69,7 +69,7 @@ Measured back-to-back on `qwen2.5-3b-instruct` requantized locally with `llama-q
 | `Q8_0` | `pp512 @ d=0` | `3339.43 ± 14.49` | `3334.52 ± 18.48` | -0.15% (neutral) |
 | `Q8_0` | `pp512 @ d=4096` | `2311.26 ± 25.89` | `2307.06 ± 23.08` | -0.18% (neutral) |
 
-`Q4_0` benefits from both heuristics (+6.00% at `d=0`, +5.66% at `d=4096`). Stock `ggml-vulkan` already uses float dequant for `Q8_0` on non-GCN AMD GPUs, so the `Q8_0` gain (+1.80% at `d=0`, +1.89% at `d=4096`) comes solely from `DMMV_WG_SIZE_LARGE` on `m <= 4096 && k >= 4096`.
+`Q4_0` benefits from both heuristics (+6.00% at `d=0`, +5.66% at `d=4096`). Stock `ggml-vulkan` already uses float dequant for `Q8_0` on non-GCN AMD GPUs (`ggml_vk_should_use_mmvq` in `ggml/src/ggml-vulkan/ggml-vulkan.cpp`, `case GGML_TYPE_Q8_0: return device->architecture == vk_device_architecture::AMD_GCN;`), so the `Q8_0` gain (+1.80% at `d=0`, +1.89% at `d=4096`) comes solely from `DMMV_WG_SIZE_LARGE` on `m <= 4096 && k >= 4096`.
 
 ## Per-op GPU timing profile (`GGML_VK_PERF_LOGGER=1`, `f16` KV `d=0`, steady-state median of tokens 16 to 64)
 

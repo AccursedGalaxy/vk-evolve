@@ -1,5 +1,5 @@
 ---
-title: "Optimizing llama.cpp and whisper.cpp Vulkan on AMD RDNA 2 (RX 6600 / 6700 / 6800 / 6900 XT and Steam Deck)"
+title: "AMD RDNA 2 Vulkan tuning for llama.cpp & whisper"
 description: "Check Linux amdgpu pp_dpm_mclk and power profiles and apply hardware-verified ggml-vulkan patches for Flash Attention, quantized prefill, MoE MUL_MAT_ID, tg128 decode, and whisper.cpp on AMD RDNA 2."
 target_repo: "ggml-org/llama.cpp"
 backend: "ggml-vulkan"
@@ -35,7 +35,7 @@ Every patch below passed `VK_LAYER_KHRONOS_validation` with 0 validation errors,
 
 | Patch | What it changes | Measured RX 6800 XT result | Scope and notes |
 | --- | --- | --- | --- |
-| [llama-flash-attn-rdna2.patch](../../results/llama-flash-attn-rdna2.patch) ([report](../../results/llama-flash-attn-rdna2.md)) | Wave32 scalar `Q_IN_REGS`, `exp2()`, `fma()` in `flash_attn.comp` | 1.76x to 2.20x `FLASH_ATTN_EXT` op; +6% to +19% end-to-end prompt processing (+18% to +19% at `pp8192`); `tg128` neutral (+0.7% to -0.1%) | Open upstream as [`ggml-org/llama.cpp#34153`](https://github.com/ggml-org/llama.cpp/pull/34153) |
+| [llama-flash-attn-rdna2.patch](../../results/llama-flash-attn-rdna2.patch) ([report](../../results/llama-flash-attn-rdna2.md), [micro-benchmark](../../results/phase2-flash-attn-results.md)) | Wave32 scalar `Q_IN_REGS`, `exp2()`, `fma()` in `flash_attn.comp` | 1.76x to 2.20x `FLASH_ATTN_EXT` op; +6% to +19% end-to-end prompt processing (+18% to +19% at `pp8192`); `tg128` neutral (+0.7% to -0.1%) | Open upstream as [`ggml-org/llama.cpp#34153`](https://github.com/ggml-org/llama.cpp/pull/34153) |
 | [llama-prefill-rdna2.patch](../../results/llama-prefill-rdna2.patch) ([report](../../results/llama-prefill-rdna2.md)) | `128x64` and `128x128` integer-dot `mul_mmq` tiles, bank-conflict-free LDS indexing, `Q5_K`/`Q6_K` `BK_STEP=2`, RDNA 2 `split_k` | +14.4% `pp512`, +12.7% `pp2048`, +11.5% `pp4096` on `Qwen2.5-3B Q4_K_M` (`efa8709`); `tg128` neutral (-0.1%) | Base `efa8709`. `ggml_vk_amd_large_tile_supported` covers all discrete non-GCN AMD GPUs with `integer_dot_product` and without `coopmat_support` (not only RX 6800 XT), and `mul_mmq.comp` indexing is shared across integer-dot devices; `Q4_0` stays on `64x64` |
 | [llama-moe-rdna2.patch](../../results/llama-moe-rdna2.patch) ([report](../../results/llama-moe-rdna2.md)) | `MUL_MAT_ID` `BK_STEP=4`, strided LDS indexing, `AMD_RDNA2`-only `128x64` `mmqid` tile | `OLMoE-1B-7B Q4_K_M` (`COMPUTE` clocks): +9.10% `pp512` and +7.84% `pp2048` (`d=0`); +4.72% `pp512` and +5.41% `pp2048` (`d=4096`); `MUL_MAT_ID` op -12.0% (`q4_K` -20.9%); `tg128` neutral | Base `efa8709`. Standalone patch; does not stack directly on top of `llama-prefill-rdna2.patch` |
 | [llama-tg128-rdna2.patch](../../results/llama-tg128-rdna2.patch) ([report](../../results/llama-tg128-rdna2.md)) | `AMD_RDNA2`-only `DMMV_WG_SIZE_LARGE` (`m <= 4096 && k >= 4096`) and float-dequant preference (`n == 1`, `k < 4096` or `Q4_K`) | `Q4_K_M`: +5.51% to +5.88% (`COMPUTE`), +4.96% to +5.29% (`auto`); `Q4_0`: +5.66% to +6.00% (`auto`); `Q8_0`: +1.80% to +1.89% (`auto`); `OLMoE` `tg128`: +1.93% (`d=0`) / +1.12% (`d=4096`) | Base `efa8709`. Strictly gated to `AMD_RDNA2`; zero effect on other architectures |
@@ -55,7 +55,7 @@ cmake --build build --target llama-bench -j
 
 ## 3. Verified `whisper.cpp` decoder patches (RX 6800 XT, Mesa RADV)
 
-Isolated measurements under locked `COMPUTE` clocks on `base.en` and `large-v3-turbo-q5_0` ([split report](../../results/whisper-decoder-split.md)):
+Isolated measurements under locked `COMPUTE` clocks on `base.en` and `large-v3-turbo-q5_0` ([split report](../../results/whisper-decoder-split.md), [Phase 0 stock baseline](../../results/phase0-whisper-baseline.md)):
 
 - [whisper-decoder-graph-scale.patch](../../results/whisper-decoder-graph-scale.patch): folds `Q`/`K` scale into `flash_attn_ext` (-2.8% to -5.4% decode and batched decode; open upstream as [`ggml-org/whisper.cpp#4244`](https://github.com/ggml-org/whisper.cpp/pull/4244)).
 - [whisper-norm-mul-add.patch](../../results/whisper-norm-mul-add.patch): fuses `NORM + MUL (+ ADD)` with 1D broadcast bias (`whisper-bench` Total -14.1% on `base.en`, -8.3% on `large-v3-turbo-q5_0`; Decode -17.2% / -12.7%).

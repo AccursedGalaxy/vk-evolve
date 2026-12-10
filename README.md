@@ -107,8 +107,8 @@ If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix
 
 ## Guides and agent index
 
-- [ggml-vulkan profiling handbook](docs/ggml-vulkan-profiling.md): `GGML_VK_PERF_LOGGER=1`, op-to-shader mapping, `RADV_DEBUG=shaderstats`, and safe validation.
-- GPU guides: [AMD RDNA 2](docs/gpus/amd-rdna2.md), [AMD RDNA 3](docs/gpus/amd-rdna3.md), [Intel Arc and AMD APUs](docs/gpus/intel-arc-and-apus.md).
+- [ggml-vulkan profiling handbook](https://accursedgalaxy.github.io/vk-evolve/docs/ggml-vulkan-profiling.html): `GGML_VK_PERF_LOGGER=1`, op-to-shader mapping, `RADV_DEBUG=shaderstats`, and safe validation.
+- GPU guides: [AMD RDNA 2](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/amd-rdna2.html), [AMD RDNA 3](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/amd-rdna3.html), [Intel Arc and AMD APUs](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/intel-arc-and-apus.html).
 - Machine-readable index and reusable coding-agent skill: [`llms.txt`](llms.txt) and [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md).
 
 ## Repository layout

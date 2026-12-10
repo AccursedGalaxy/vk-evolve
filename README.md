@@ -6,7 +6,7 @@ About 27% of PC GPUs are AMD Radeon or Intel Arc, alongside handhelds like the S
 
 ## Measured results (AMD RX 6800 XT / RDNA 2, Mesa RADV)
 
-All measurements below are from a single GPU (AMD Radeon RX 6800 XT on Mesa RADV). Results on other GPUs are not yet measured.
+All measurements below are from a single GPU (AMD Radeon RX 6800 XT on Mesa RADV). Results on other GPUs are not yet measured. `llama.cpp` percentages are throughput (higher is better); `whisper.cpp` percentages are time (lower is better).
 
 | Target | Optimization | Measured result | Status / proof |
 | --- | --- | --- | --- |

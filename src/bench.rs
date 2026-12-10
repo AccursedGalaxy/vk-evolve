@@ -118,12 +118,11 @@ pub fn resolve_llama_bench(
         return Ok(found);
     }
 
-    let local_build = PathBuf::from("build/llama.cpp/build/bin").join(bin_name);
-    if local_build.is_file() {
-        return Ok(local_build);
-    }
-
     if !allow_download {
+        let local_build = PathBuf::from("build/llama.cpp/build/bin").join(bin_name);
+        if local_build.is_file() {
+            return Ok(local_build);
+        }
         return Err(format!(
             "No cached or local llama-bench found and --no-download is set. Pass --llama-bench <path> or omit --no-download to fetch pinned {LLAMA_CPP_TAG}."
         ));
@@ -311,6 +310,45 @@ fn safe_archive_join(base: &Path, rel: &Path) -> Result<PathBuf, String> {
     Ok(out)
 }
 
+#[cfg(any(unix, test))]
+fn validate_relative_symlink(link_target: &Path) -> Result<(), String> {
+    if link_target.is_absolute() {
+        return Err(format!(
+            "Refusing absolute symlink target: {}",
+            link_target.display()
+        ));
+    }
+    for comp in link_target.components() {
+        if matches!(
+            comp,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        ) {
+            return Err(format!(
+                "Refusing unsafe symlink target: {}",
+                link_target.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn configure_llama_env(cmd: &mut Command, bin: &Path) {
+    #[cfg(target_os = "linux")]
+    if let Some(dir) = bin.parent()
+        && !dir.as_os_str().is_empty()
+    {
+        let mut paths = vec![dir.to_path_buf()];
+        if let Some(existing) = std::env::var_os("LD_LIBRARY_PATH") {
+            paths.extend(std::env::split_paths(&existing));
+        }
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("LD_LIBRARY_PATH", joined);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (cmd, bin);
+}
+
 fn extract_tar_gz(archive: &Path, dest: &Path) -> Result<(), String> {
     fs::create_dir_all(dest).map_err(|e| format!("Failed to create {}: {e}", dest.display()))?;
     let file =
@@ -328,10 +366,11 @@ fn extract_tar_gz(archive: &Path, dest: &Path) -> Result<(), String> {
             .map_err(|e| format!("Invalid tar entry path: {e}"))?
             .into_owned();
         let target = safe_archive_join(dest, &rel)?;
-        if entry.header().entry_type().is_dir() {
+        let entry_type = entry.header().entry_type();
+        if entry_type.is_dir() {
             fs::create_dir_all(&target)
                 .map_err(|e| format!("Failed creating dir {}: {e}", target.display()))?;
-        } else if entry.header().entry_type().is_file() {
+        } else if entry_type.is_file() {
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)
                     .map_err(|e| format!("Failed creating dir {}: {e}", parent.display()))?;
@@ -339,6 +378,25 @@ fn extract_tar_gz(archive: &Path, dest: &Path) -> Result<(), String> {
             entry
                 .unpack(&target)
                 .map_err(|e| format!("Failed unpacking {}: {e}", target.display()))?;
+        } else if entry_type.is_symlink() {
+            #[cfg(unix)]
+            {
+                let link_target = entry
+                    .link_name()
+                    .map_err(|e| format!("Invalid symlink target in {}: {e}", archive.display()))?
+                    .ok_or_else(|| format!("Missing symlink target for {}", rel.display()))?
+                    .into_owned();
+                validate_relative_symlink(&link_target)?;
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("Failed creating dir {}: {e}", parent.display()))?;
+                }
+                if target.exists() || target.symlink_metadata().is_ok() {
+                    let _ = fs::remove_file(&target);
+                }
+                std::os::unix::fs::symlink(&link_target, &target)
+                    .map_err(|e| format!("Failed creating symlink {}: {e}", target.display()))?;
+            }
         }
     }
     Ok(())
@@ -542,14 +600,49 @@ pub fn detect_power_profile() -> Option<String> {
     }
 }
 
+/// Parse `llama-bench --list-devices` output and return the `VulkanN` token matching `gpu_name`.
+pub fn parse_list_devices_match(output: &str, gpu_name: &str) -> Option<String> {
+    let needle = gpu_name.trim().to_ascii_lowercase();
+    if needle.is_empty() {
+        return None;
+    }
+    for line in output.lines() {
+        let trimmed = line.trim();
+        let Some((dev_id, rest)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let dev_id = dev_id.trim();
+        if !dev_id.starts_with("Vulkan") {
+            continue;
+        }
+        if rest.to_ascii_lowercase().contains(&needle) {
+            return Some(dev_id.to_string());
+        }
+    }
+    None
+}
+
+pub fn resolve_llama_device_arg(bin: &Path, gpu_name: &str) -> Option<String> {
+    let mut cmd = Command::new(bin);
+    configure_llama_env(&mut cmd, bin);
+    let out = cmd.arg("--list-devices").output().ok()?;
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    parse_list_devices_match(&combined, gpu_name)
+}
+
 pub fn run_llama_bench_json(
     bin: &Path,
     model: &Path,
-    gpu_index: Option<usize>,
+    dev_arg: Option<&str>,
     reps: u32,
     delay_secs: u32,
 ) -> Result<String, String> {
     let mut cmd = Command::new(bin);
+    configure_llama_env(&mut cmd, bin);
     cmd.arg("-m")
         .arg(model)
         .args(["-fa", "1"])
@@ -560,8 +653,8 @@ pub fn run_llama_bench_json(
         .args(["--delay", &delay_secs.to_string()])
         .args(["-o", "json"]);
 
-    if let Some(idx) = gpu_index {
-        cmd.args(["-dev", &format!("Vulkan{idx}")]);
+    if let Some(dev) = dev_arg {
+        cmd.args(["-dev", dev]);
     }
 
     let output = cmd
@@ -582,9 +675,10 @@ pub fn run_llama_bench_json(
 pub fn run_llama_bench_perf_log(
     bin: &Path,
     model: &Path,
-    gpu_index: Option<usize>,
+    dev_arg: Option<&str>,
 ) -> Result<String, String> {
     let mut cmd = Command::new(bin);
+    configure_llama_env(&mut cmd, bin);
     cmd.env("GGML_VK_PERF_LOGGER", "1")
         .arg("-m")
         .arg(model)
@@ -593,8 +687,8 @@ pub fn run_llama_bench_perf_log(
         .args(["-n", "32"])
         .args(["-r", "1"]);
 
-    if let Some(idx) = gpu_index {
-        cmd.args(["-dev", &format!("Vulkan{idx}")]);
+    if let Some(dev) = dev_arg {
+        cmd.args(["-dev", dev]);
     }
 
     let output = cmd
@@ -696,10 +790,27 @@ ggml_vulkan: Found 1 Vulkan devices:
     }
 
     #[test]
+    fn maps_gpu_name_from_list_devices() {
+        let out = r#"
+Available devices:
+  Vulkan0: AMD Radeon Graphics (RADV RAPHAEL_MENDOCINO) (512 MiB, 400 MiB free)
+  Vulkan1: AMD Radeon RX 7900 XTX (RADV NAVI31) (24560 MiB, 24000 MiB free)
+"#;
+        assert_eq!(
+            parse_list_devices_match(out, "AMD Radeon RX 7900 XTX (RADV NAVI31)").as_deref(),
+            Some("Vulkan1")
+        );
+        assert_eq!(parse_list_devices_match(out, "NVIDIA RTX 4090"), None);
+    }
+
+    #[test]
     fn rejects_parent_dir_archive_paths() {
         let base = Path::new("/tmp/vk-evolve-test");
         assert!(safe_archive_join(base, Path::new("bin/llama-bench")).is_ok());
         assert!(safe_archive_join(base, Path::new("../evil")).is_err());
         assert!(safe_archive_join(base, Path::new("/etc/passwd")).is_err());
+        assert!(validate_relative_symlink(Path::new("libllama.so.1.1.1")).is_ok());
+        assert!(validate_relative_symlink(Path::new("../libevil.so")).is_err());
+        assert!(validate_relative_symlink(Path::new("/usr/lib/libc.so")).is_err());
     }
 }

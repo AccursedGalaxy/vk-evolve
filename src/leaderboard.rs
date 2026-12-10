@@ -8,6 +8,15 @@ use std::path::{Path, PathBuf};
 pub const SCHEMA_VERSION: u32 = 1;
 pub const BENCH_SCHEMA_VERSION: u32 = 2;
 pub const MAX_EXPORT_SIGNATURES: usize = 50;
+pub const STANDARD_BENCH_WORKLOAD: &str = "llama-qwen2.5-3b-q4_k_m";
+pub const STANDARD_MODEL_N_PARAMS: u64 = 3_397_103_616;
+pub const STANDARD_MIN_SAMPLES: usize = 3;
+const REQUIRED_STANDARD_TESTS: [(u32, u32, u32, &str); 4] = [
+    (512, 0, 0, "pp512"),
+    (2048, 0, 0, "pp2048"),
+    (0, 128, 0, "tg128"),
+    (0, 128, 4096, "tg128@d4096"),
+];
 
 fn is_software_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -298,10 +307,10 @@ pub fn validate_entry(entry: &LeaderboardEntry) -> Vec<String> {
     if entry.schema_version == BENCH_SCHEMA_VERSION {
         match &entry.bench {
             None => errors.push("bench summary is required for schema_version 2".to_string()),
-            Some(bench) => validate_bench_summary(bench, &mut errors),
+            Some(bench) => validate_bench_summary(&entry.workload, bench, &mut errors),
         }
     } else if let Some(bench) = &entry.bench {
-        validate_bench_summary(bench, &mut errors);
+        validate_bench_summary(&entry.workload, bench, &mut errors);
     }
 
     if let Some(profile) = &entry.profile {
@@ -342,7 +351,7 @@ fn validate_device_report(gpu: &DeviceReport, errors: &mut Vec<String>) {
     }
 }
 
-fn validate_bench_summary(bench: &LlamaBenchSummary, errors: &mut Vec<String>) {
+fn validate_bench_summary(workload: &str, bench: &LlamaBenchSummary, errors: &mut Vec<String>) {
     if bench.build_commit.trim().is_empty() {
         errors.push("bench.build_commit must not be empty".to_string());
     } else if has_table_control_chars(&bench.build_commit) {
@@ -381,6 +390,46 @@ fn validate_bench_summary(bench: &LlamaBenchSummary, errors: &mut Vec<String>) {
         }
         if t.samples == 0 {
             errors.push(format!("bench.tests[{idx}].samples must be > 0"));
+        }
+    }
+
+    if workload == STANDARD_BENCH_WORKLOAD {
+        let model_lower = bench.model_type.to_ascii_lowercase();
+        if bench.model_n_params != STANDARD_MODEL_N_PARAMS
+            || !model_lower.contains("qwen2")
+            || !model_lower.contains("q4_k")
+        {
+            errors.push(format!(
+                "standard workload '{STANDARD_BENCH_WORKLOAD}' requires Qwen2.5-3B-Instruct Q4_K_M (n_params={STANDARD_MODEL_N_PARAMS}); got '{}' (n_params={})",
+                bench.model_type, bench.model_n_params
+            ));
+        }
+        if !bench.flash_attn {
+            errors.push(format!(
+                "standard workload '{STANDARD_BENCH_WORKLOAD}' requires flash_attn=true (-fa 1)"
+            ));
+        }
+        if !bench.type_k.eq_ignore_ascii_case("f16") || !bench.type_v.eq_ignore_ascii_case("f16") {
+            errors.push(format!(
+                "standard workload '{STANDARD_BENCH_WORKLOAD}' requires f16 KV cache (got {}/{})",
+                bench.type_k, bench.type_v
+            ));
+        }
+        for (n_prompt, n_gen, n_depth, label) in REQUIRED_STANDARD_TESTS {
+            match bench
+                .tests
+                .iter()
+                .find(|t| t.n_prompt == n_prompt && t.n_gen == n_gen && t.n_depth == n_depth)
+            {
+                None => errors.push(format!(
+                    "standard workload '{STANDARD_BENCH_WORKLOAD}' is missing required test '{label}'"
+                )),
+                Some(t) if t.samples < STANDARD_MIN_SAMPLES => errors.push(format!(
+                    "standard workload '{STANDARD_BENCH_WORKLOAD}' test '{label}' has {} sample(s), expected >= {STANDARD_MIN_SAMPLES} (-r 3)",
+                    t.samples
+                )),
+                Some(_) => {}
+            }
         }
     }
 }
@@ -543,7 +592,7 @@ fn sanitize_cell(s: &str) -> String {
 pub fn render_readme(entries: &[LoadedEntry]) -> String {
     let mut bench_rows: Vec<&LoadedEntry> = entries
         .iter()
-        .filter(|item| item.entry.bench.is_some())
+        .filter(|item| item.entry.bench.is_some() && item.entry.workload == STANDARD_BENCH_WORKLOAD)
         .collect();
     bench_rows.sort_by(|a, b| {
         let ba = a.entry.bench.as_ref().unwrap();
@@ -839,6 +888,29 @@ mod tests {
         bench_entry.bench.as_mut().unwrap().backends = "CUDA".to_string();
         let errs = validate_entry(&bench_entry);
         assert!(errs.iter().any(|e| e.contains("must include Vulkan")));
+    }
+
+    #[test]
+    fn rejects_non_standard_bench_configs() {
+        let mut bad_fa = sample_v2_import_entry();
+        bad_fa.bench.as_mut().unwrap().flash_attn = false;
+        let errs = validate_entry(&bad_fa);
+        assert!(errs.iter().any(|e| e.contains("flash_attn=true")));
+
+        let mut bad_model = sample_v2_import_entry();
+        bad_model.bench.as_mut().unwrap().model_n_params = 1_500_000_000;
+        let errs = validate_entry(&bad_model);
+        assert!(errs.iter().any(|e| e.contains("Qwen2.5-3B-Instruct")));
+
+        let mut bad_reps = sample_v2_import_entry();
+        bad_reps.bench.as_mut().unwrap().tests[0].samples = 1;
+        let errs = validate_entry(&bad_reps);
+        assert!(errs.iter().any(|e| e.contains("expected >= 3")));
+
+        let mut missing_test = sample_v2_import_entry();
+        missing_test.bench.as_mut().unwrap().tests.pop();
+        let errs = validate_entry(&missing_test);
+        assert!(errs.iter().any(|e| e.contains("missing required test 'tg128@d4096'")));
     }
 
     #[test]

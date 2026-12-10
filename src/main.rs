@@ -837,7 +837,7 @@ fn run_bench(args: BenchArgs) -> ExitCode {
             };
 
         let dev_arg = if args.gpu.is_some() || probe.devices.len() > 1 {
-            Some(selected_gpu.index)
+            bench::resolve_llama_device_arg(&llama_bin, &selected_gpu.name)
         } else {
             None
         };
@@ -852,12 +852,15 @@ fn run_bench(args: BenchArgs) -> ExitCode {
             );
             eprintln!("  binary: {}", llama_bin.display());
             eprintln!("  model:  {}", model_path.display());
+            if let Some(dev) = &dev_arg {
+                eprintln!("  device: {dev}");
+            }
         }
 
         let raw_json = match bench::run_llama_bench_json(
             &llama_bin,
             &model_path,
-            dev_arg,
+            dev_arg.as_deref(),
             args.reps,
             args.delay,
         ) {
@@ -887,7 +890,7 @@ fn run_bench(args: BenchArgs) -> ExitCode {
             if !args.json {
                 eprintln!("Running 1-rep GGML_VK_PERF_LOGGER=1 op-breakdown pass...");
             }
-            match bench::run_llama_bench_perf_log(&llama_bin, &model_path, dev_arg) {
+            match bench::run_llama_bench_perf_log(&llama_bin, &model_path, dev_arg.as_deref()) {
                 Ok(raw_log) => {
                     let parsed = perf_log::parse_perf_log(&raw_log);
                     if parsed.blocks > 0 {

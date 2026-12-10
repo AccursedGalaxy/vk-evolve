@@ -5,7 +5,78 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="gyumCBa6vV-Gg34qDmnyRpanNbAKKlRGbqOvFIbsnxk" />
   {% seo %}
+  {% feed_meta %}
+  <link rel="icon" href="{{ '/favicon.ico' | relative_url }}" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="{{ '/assets/favicon.svg' | relative_url }}">
   <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
+  {% if page.url == "/" %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "vk-evolve",
+    "description": {{ site.description | jsonify }},
+    "url": {{ '/' | absolute_url | jsonify }},
+    "codeRepository": "https://github.com/AccursedGalaxy/vk-evolve",
+    "programmingLanguage": ["Rust", "GLSL", "C++"],
+    "runtimePlatform": "Vulkan",
+    "operatingSystem": ["Linux", "Windows"],
+    "license": "https://github.com/AccursedGalaxy/vk-evolve/blob/main/LICENSE",
+    "author": {
+      "@type": "Organization",
+      "name": "AccursedGalaxy",
+      "url": "https://github.com/AccursedGalaxy"
+    }
+  }
+  </script>
+  {% endif %}
+  {% if page.url contains "/results/" %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": {{ page.title | default: site.title | jsonify }},
+    "description": {{ page.description | default: site.description | jsonify }},
+    "url": {{ page.url | absolute_url | jsonify }},
+    "mainEntityOfPage": {
+      "@type": "WebPage",
+      "@id": {{ page.url | absolute_url | jsonify }}
+    },
+    {% if page.last_modified_at %}"dateModified": {{ page.last_modified_at | date_to_xmlschema | jsonify }},{% endif %}
+    "image": {{ '/assets/og-card.png' | absolute_url | jsonify }},
+    "author": {
+      "@type": "Organization",
+      "name": "AccursedGalaxy",
+      "url": "https://github.com/AccursedGalaxy"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "vk-evolve",
+      "url": {{ '/' | absolute_url | jsonify }}
+    }
+  }
+  </script>
+  {% endif %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "vk-evolve",
+        "item": {{ '/' | absolute_url | jsonify }}
+      }{% unless page.url == "/" %},
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": {{ page.title | default: page.name | jsonify }},
+        "item": {{ page.url | absolute_url | jsonify }}
+      }{% endunless %}
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="site-header">
@@ -37,6 +108,7 @@
       <span>vk-evolve · ggml-vulkan diagnostics, profiling, and verified shader patches</span>
       <span>
         <a href="{{ '/llms.txt' | relative_url }}">llms.txt</a> ·
+        <a href="{{ '/feed.xml' | relative_url }}">Feed</a> ·
         <a href="https://github.com/AccursedGalaxy/vk-evolve/releases">Releases</a> ·
         <a href="https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml">Submit GPU</a>
       </span>

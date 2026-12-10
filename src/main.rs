@@ -139,7 +139,7 @@ struct BenchArgs {
     #[arg(long)]
     cache_dir: Option<PathBuf>,
 
-    /// Export path for the leaderboard JSON (defaults to an auto-named .json file)
+    /// Export path for leaderboard JSON (or A/B comparison JSON with --compare, not a leaderboard entry)
     #[arg(long)]
     export: Option<PathBuf>,
 

@@ -802,12 +802,17 @@ pub fn format_compare_markdown(comp: &BenchComparison) -> String {
         "- **OS / Driver:** `{}/{}` · `{}` `{}`",
         comp.os, comp.arch, comp.gpu.driver_name, comp.gpu.driver_info
     );
+    let kv_label = if comp.baseline.type_k == comp.baseline.type_v {
+        format!("`{}` KV", comp.baseline.type_k)
+    } else {
+        format!("`{}`/`{}` KV", comp.baseline.type_k, comp.baseline.type_v)
+    };
     let _ = writeln!(
         out,
-        "- **Model:** `{}` (`-fa {}`, `{}` KV, `-r {}`, `--delay {}`)",
+        "- **Model:** `{}` (`-fa {}`, {}, `-r {}`, `--delay {}`)",
         comp.baseline.model_type,
         if comp.baseline.flash_attn { 1 } else { 0 },
-        comp.baseline.type_k,
+        kv_label,
         comp.reps,
         comp.delay_secs
     );
@@ -838,6 +843,13 @@ pub fn format_compare_markdown(comp: &BenchComparison) -> String {
             let _ = writeln!(out, "- **Power profile:** baseline unknown, candidate `{c}`");
         }
         (None, None) => {}
+    }
+    if comp.reps < 3 {
+        let _ = writeln!(
+            out,
+            "- **Note:** Low sample count (`-r {}`); `±` stddev is not meaningful. Re-run with `-r 3` or higher before citing.",
+            comp.reps
+        );
     }
     let _ = writeln!(out);
     let _ = writeln!(
@@ -1077,5 +1089,35 @@ Available devices:
         };
         let md = format_compare_markdown(&comp);
         assert!(md.contains("changed between runs"));
+        assert!(!md.contains("Low sample count"));
+    }
+
+    #[test]
+    fn format_compare_markdown_warns_on_low_reps() {
+        let baseline = parse_llama_bench_json(SAMPLE_JSON, "vk-evolve-bench", None).unwrap();
+        let candidate = baseline.clone();
+        let rows = compare_summaries(&baseline, &candidate).unwrap();
+        let mut comp = BenchComparison {
+            os: "linux".to_string(),
+            arch: "x86_64".to_string(),
+            gpu: sample_gpu(),
+            baseline_binary: "a".to_string(),
+            candidate_binary: "b".to_string(),
+            reps: 1,
+            delay_secs: 1,
+            baseline,
+            candidate,
+            rows,
+        };
+        let md1 = format_compare_markdown(&comp);
+        assert!(md1.contains("Low sample count (`-r 1`)"));
+
+        comp.reps = 2;
+        let md2 = format_compare_markdown(&comp);
+        assert!(md2.contains("Low sample count (`-r 2`)"));
+
+        comp.reps = 3;
+        let md3 = format_compare_markdown(&comp);
+        assert!(!md3.contains("Low sample count"));
     }
 }

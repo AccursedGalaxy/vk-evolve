@@ -1,0 +1,28 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 4c43086..a7fc557 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -6720,6 +6720,12 @@ static vk_pipeline ggml_vk_get_dequantize_mul_mat_vec(ggml_backend_vk_context *
+                 dmmv_wg = DMMV_WG_SIZE_LARGE;
+             }
+         }
++    } else if (ctx->device->vendor_id == VK_VENDOR_ID_AMD && ctx->device->architecture == AMD_RDNA2) {
++        // On RDNA 2, larger workgroups improve occupancy on small-M, long-K shapes
++        // (such as FFN down projections) without adding hybrid-reduction barrier overhead on short K.
++        if (m <= 4096 && k >= 4096) {
++            dmmv_wg = DMMV_WG_SIZE_LARGE;
++        }
+     }
+ 
+     if (b_type == GGML_TYPE_Q8_1) {
+@@ -7932,7 +7938,9 @@ static bool ggml_vk_should_use_mmvq(const vk_device& device, uint32_t m, uint32_
+             return true;
+         }
+     case VK_VENDOR_ID_AMD:
+-        if (k < 2048) {
++        // On RDNA 2, float dequant (rm=2) avoids quantize_q8_1 overhead and beats MMVQ
++        // on short-K shapes (k < 4096) and Q4_K single-token decode.
++        if (k < 2048 || (device->architecture == AMD_RDNA2 && (k < 4096 || src0_type == GGML_TYPE_Q4_K))) {
+             return false;
+         }
+ 

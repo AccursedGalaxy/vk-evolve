@@ -5,7 +5,7 @@ This report splits the three remaining `ggml-vulkan` changes from `results/whisp
 ## Environment
 
 - Date: 2026-12-10
-- Host: `pegasus` (AMD Ryzen 7 5800X, 8c/16t, 32 GB DDR4)
+- CPU: AMD Ryzen 7 5800X (8c/16t, 32 GB DDR4)
 - GPU: AMD Radeon RX 6800 XT (`RADV NAVI21`, `gfx1030`, 16 GB VRAM, Wave32/64, 64 KB LDS, no `VK_KHR_cooperative_matrix`)
 - GPU clocks: `power_dpm_force_performance_level=manual`, `pp_power_profile_mode=COMPUTE`, 1000 MHz VRAM (`pp_dpm_mclk` state 3)
 - Driver / Vulkan: Mesa `26.2.5-arch1.1` (RADV), Vulkan API `1.4.354`
@@ -68,6 +68,12 @@ Wall-clock timings are 3-run medians without `GGML_VK_PERF_LOGGER`. GPU kernel s
 1. **Upstream `whisper-norm-mul-add.patch` (via `ggml` / `llama.cpp`).** It is the largest standalone win, cutting `whisper-bench` Decode by 17.2% (`base.en`) and 12.7% (`large-v3-turbo-q5_0`), Batchd by 12.8% and 8.9%, and Encode/Prompt by 4.0% to 7.0%. It removes every standalone `MUL` dispatch and drops 482 to 564 `ADD` dispatches on `jfk.wav`.
 2. **Upstream `whisper-batch-n-mul-mat-add.patch` (via `ggml` / `llama.cpp`).** It removes 62% to 71% of `ADD` dispatches during batched decoding, cutting `whisper-bench` Batchd by 7.8% (`base.en`) and 6.4% (`large-v3-turbo-q5_0`) and `whisper-cli` Batchd by 5.4% and 5.0%, with neutral impact on `n=1` Decode, Encode, and Prompt.
 3. **Drop `whisper-q50-mmvq-bypass.patch`.** Under locked `COMPUTE` clocks (1000 MHz VRAM), bypassing MMVQ for `Q5_0` on RDNA 2 is neutral on `Decode` (0.0%) and regresses `Batchd` by +3.9% in `whisper-bench` (+2.8% in `whisper-cli`) on `large-v3-turbo-q5_0`. The earlier combined ablation in [results/whisper-decoder-results.md](whisper-decoder-results.md) ran under the default `auto` power profile where VRAM clock drops confounded small deltas; at full memory clocks, `q8_1` activation reuse across the 5 beam columns makes MMVQ faster for `Batchd`.
+
+## Scope and limits
+
+- **Single GPU only:** All measurements come from one AMD Radeon RX 6800 XT on Mesa RADV under locked `COMPUTE` clocks (1000 MHz VRAM). No other AMD, NVIDIA, or Intel GPUs have been tested yet.
+- **Cross-vendor code paths:** `whisper-norm-mul-add.patch` rewrites `norm.comp` for every Vulkan vendor (using `subgroupAdd` on AMD, Intel, and NVIDIA, and the shared-memory tree reduction fallback on other devices). `whisper-batch-n-mul-mat-add.patch` enables batch-N `MUL_MAT_ADD` fusion across all Vulkan devices. Neither change has been measured outside the RX 6800 XT yet.
+- **End-to-end vs. microbenchmark:** `whisper-bench` isolates the decoder/encoder phases (`-14.1%` / `-8.3%` Total for `norm-mul-add`), while full `whisper-cli` runs on 11s audio (`jfk.wav`) include model load, mel spectrogram, and sampling, so end-to-end `whisper-cli` Total deltas are smaller (`-3.4%` on `base.en`, `-1.8%` on `large-v3-turbo-q5_0` for `norm-mul-add`).
 
 ## Correctness verification
 

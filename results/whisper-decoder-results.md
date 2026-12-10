@@ -22,6 +22,7 @@
    - Removes `ADD` dispatches in Whisper's default `beam_size=5` (`Batchd n=5`) decoder, where `ADD` took 14.4% (`large-v3-turbo`) to 22.0% (`base.en`) of GPU time.
 3. Opt 3: RDNA 2 `Q5_0` MMVQ bypass (`ggml-vulkan.cpp`).
    - In `ggml_vk_should_use_mmvq`, return `false` for `GGML_TYPE_Q5_0` on `AMD_RDNA2`. This avoids `quantize_q8_1`, a barrier, and five 16-bit loads per 22-byte block in `mul_mat_vecq`, while keeping MMQ active for large-batch `mul_mm` (Encoder and Prompt).
+   - **Update (2026-12-10):** The 1.23x to 1.39x combined headline below includes Opt 3 (measured under the default `auto` power profile). Isolated locked-clock (`COMPUTE`) benchmarks in [results/whisper-decoder-split.md](whisper-decoder-split.md) later showed Opt 3 is neutral on `Decode` (0.0%) and regresses `Batchd` by +3.9%, so Opt 3 is being dropped from upstream plans.
 4. Opt 4: remove decoder self-attention `ggml_scale(Q)` and `ggml_scale(K)` under Flash Attention (`src/whisper.cpp`).
    - Matches the encoder path by passing `KQscale * KQscale` (`1.0f / sqrt(d_head)`) directly to `ggml_flash_attn_ext` instead of dispatching two `GGML_OP_SCALE` kernels per decoder layer (`8` per step in `large-v3-turbo`, `12` per step in `base.en`).
 

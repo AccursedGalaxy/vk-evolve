@@ -4,6 +4,20 @@ Notable changes to `vk-evolve` are recorded here. This project follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+### Added
+- `vk-evolve bench` command to download and cache pinned `ggml-org/llama.cpp` `b13132` Vulkan builds (Linux and Windows, x64 and arm64) and `Qwen2.5-3B-Instruct-Q4_K_M.gguf` with SHA-256 verification, run the standard `-fa 1 -p 512,2048 -n 128 -d 0,4096` suite plus an optional 1-rep `GGML_VK_PERF_LOGGER=1` pass, and export schema v2 leaderboard JSON.
+- `vk-evolve bench --compare <other-llama-bench>` for back-to-back A/B `llama-bench` runs with cooldown pacing, power-profile drift checks, a delta table, JSON export, and a copy-pasteable Markdown summary (with a low-sample warning when `-r < 3`).
+- Zero-CLI benchmark submission path: `.github/ISSUE_TEMPLATE/benchmark-submission.yml`, `vk-evolve bench --from-json <bench.json> --driver <ver> [--perf-log <log>]` importer, and schema v2 leaderboard validation and two-table rendering (`results/leaderboard/`).
+- `llama.cpp` RDNA 2 token generation (`tg128`) patch and report (`results/llama-tg128-rdna2.patch`, `results/llama-tg128-rdna2.md`) gating `DMMV_WG_SIZE_LARGE` and float-dequant preference to `AMD_RDNA2`: +5.51% to +5.88% (`COMPUTE`) and +4.96% to +5.29% (`auto`) on `Q4_K_M`, +5.66% to +6.00% on `Q4_0`, and +1.80% to +1.89% on `Q8_0`, with `pp512` neutral (-0.44% to +0.12%).
+- `whisper.cpp` standalone decoder patches and locked-clock isolated benchmarks (`results/whisper-decoder-split.md`, `results/whisper-norm-mul-add.patch`, `results/whisper-batch-n-mul-mat-add.patch`): fused `NORM_MUL_ADD` (-14.1% `base.en` / -8.3% `large-v3-turbo-q5_0` `whisper-bench` Total) and Batch-N `MUL_MAT_ADD` (-7.8% / -6.4% `Batchd`).
+- RDNA 3 `Q6_K` cooperative-matrix A/B test kit (`results/llama-rdna3-q6k-ab-kit.md`, `results/llama-rdna3-q6k-baseline.md`, `results/llama-rdna3-q6k-loop-prefetch.patch`, `results/llama-rdna3-q6k-full-bm128.patch`) and RDNA 3 `bf16` `MUL_MAT` slowdown audit (`results/llama-rdna3-bf16-audit.md`).
+
+### Changed
+- Rebased `results/llama-prefill-rdna2.patch` onto `ggml_vk_amd_large_tile_supported` and refreshed RX 6800 XT benchmarks on `efa8709` (+14.4% `pp512`, +12.7% `pp2048`, +11.5% `pp4096`).
+- Added `test-backend-ops perf`/`grad` crash guards in `benchmarks/safe_gpu_run.sh` and added `cargo clippy --all-targets -- -D warnings` to CI.
+
 ## [0.1.1] - 2026-12-09
 
 ### Added

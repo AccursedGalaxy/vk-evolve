@@ -1,6 +1,6 @@
 [package]
 name = "vk-evolve"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Consumer-GPU Vulkan diagnostics, bottleneck profiling, and shader tuning for ggml-vulkan (whisper.cpp & llama.cpp)"

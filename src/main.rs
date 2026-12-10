@@ -99,6 +99,10 @@ struct BenchArgs {
     #[arg(long)]
     llama_bench: Option<PathBuf>,
 
+    /// Path to a second (candidate) llama-bench binary for back-to-back A/B comparison
+    #[arg(long)]
+    compare: Option<PathBuf>,
+
     /// Path to a local GGUF model (skips Qwen2.5-3B-Instruct-Q4_K_M download)
     #[arg(long)]
     model: Option<PathBuf>,
@@ -135,7 +139,7 @@ struct BenchArgs {
     #[arg(long)]
     cache_dir: Option<PathBuf>,
 
-    /// Export path for the leaderboard JSON (defaults to an auto-named .json file)
+    /// Export path for leaderboard JSON (or A/B comparison JSON with --compare, not a leaderboard entry)
     #[arg(long)]
     export: Option<PathBuf>,
 
@@ -726,7 +730,272 @@ fn run_leaderboard_cmd(action: LeaderboardAction) -> ExitCode {
     }
 }
 
+fn run_bench_compare(args: BenchArgs) -> ExitCode {
+    let candidate_bin = args.compare.as_deref().unwrap();
+    if !candidate_bin.is_file() {
+        eprintln!(
+            "Candidate llama-bench binary not found at {}",
+            candidate_bin.display()
+        );
+        return ExitCode::FAILURE;
+    }
+
+    let probe = vulkan::probe_vulkan();
+    if let Some(err) = &probe.error {
+        eprintln!("Vulkan error: {err}");
+        return ExitCode::FAILURE;
+    }
+    let visible_env = std::env::var("GGML_VK_VISIBLE_DEVICES").ok();
+    let selected_gpu = match leaderboard::select_export_gpu(
+        &probe.devices,
+        args.gpu,
+        visible_env.as_deref(),
+    ) {
+        Ok(Some(g)) => g,
+        Ok(None) => {
+            eprintln!("No Vulkan GPU detected.");
+            return ExitCode::FAILURE;
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let cache_dir = args.cache_dir.clone().unwrap_or_else(bench::default_cache_dir);
+    let baseline_bin =
+        match bench::resolve_llama_bench(args.llama_bench.as_deref(), &cache_dir, !args.no_download)
+        {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        };
+    let model_path = match bench::resolve_model(args.model.as_deref(), &cache_dir, !args.no_download)
+    {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let need_dev_arg = args.gpu.is_some() || probe.devices.len() > 1;
+    let baseline_dev_arg = if need_dev_arg {
+        match bench::resolve_llama_device_arg(&baseline_bin, &selected_gpu.name) {
+            Some(dev) => Some(dev),
+            None => {
+                eprintln!(
+                    "Could not map GPU '{}' to a baseline llama-bench Vulkan device via `--list-devices`. Refusing to run across all devices; check `vk-evolve doctor` or pass `--gpu <index>`.",
+                    selected_gpu.name
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
+    let candidate_dev_arg = if need_dev_arg {
+        match bench::resolve_llama_device_arg(candidate_bin, &selected_gpu.name) {
+            Some(dev) => Some(dev),
+            None => {
+                eprintln!(
+                    "Could not map GPU '{}' to a candidate llama-bench Vulkan device via `--list-devices`. Refusing to run across all devices; check `vk-evolve doctor` or pass `--gpu <index>`.",
+                    selected_gpu.name
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
+
+    if !args.json {
+        eprintln!(
+            "Running A/B llama-bench on [GPU {}] {} ({} {})...",
+            selected_gpu.index,
+            selected_gpu.name,
+            selected_gpu.driver_name,
+            selected_gpu.driver_info
+        );
+        eprintln!("  baseline:  {}", baseline_bin.display());
+        eprintln!("  candidate: {}", candidate_bin.display());
+        eprintln!("  model:     {}", model_path.display());
+        if let Some(dev) = &baseline_dev_arg {
+            eprintln!("  device:    {dev}");
+        }
+        eprintln!("Step 1/2: running baseline...");
+    }
+
+    let base_power_profile = bench::detect_power_profile();
+    let base_raw = match bench::run_llama_bench_json(
+        &baseline_bin,
+        &model_path,
+        baseline_dev_arg.as_deref(),
+        args.reps,
+        args.delay,
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Baseline run failed: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let baseline = match bench::parse_llama_bench_json(
+        &base_raw,
+        "vk-evolve-bench-compare",
+        base_power_profile,
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Baseline JSON parse failed: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if args.cooldown > 0 {
+        if !args.json {
+            eprintln!("Cooling down {}s before candidate run...", args.cooldown);
+        }
+        thread::sleep(Duration::from_secs(args.cooldown));
+    }
+
+    if !args.json {
+        eprintln!("Step 2/2: running candidate...");
+    }
+
+    let cand_power_profile = bench::detect_power_profile();
+    let cand_raw = match bench::run_llama_bench_json(
+        candidate_bin,
+        &model_path,
+        candidate_dev_arg.as_deref(),
+        args.reps,
+        args.delay,
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Candidate run failed: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let candidate = match bench::parse_llama_bench_json(
+        &cand_raw,
+        "vk-evolve-bench-compare",
+        cand_power_profile,
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Candidate JSON parse failed: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let rows = match bench::compare_summaries(&baseline, &candidate) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let comparison = bench::BenchComparison {
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        gpu: selected_gpu,
+        baseline_binary: baseline_bin.display().to_string(),
+        candidate_binary: candidate_bin.display().to_string(),
+        reps: args.reps,
+        delay_secs: args.delay,
+        baseline,
+        candidate,
+        rows,
+    };
+
+    if let Some(export_path) = &args.export {
+        if let Some(parent) = export_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = fs::create_dir_all(parent);
+        }
+        match serde_json::to_string_pretty(&comparison) {
+            Ok(json_str) => {
+                if let Err(e) = fs::write(export_path, json_str) {
+                    eprintln!("Failed to write {}: {e}", export_path.display());
+                    return ExitCode::FAILURE;
+                }
+            }
+            Err(e) => {
+                eprintln!("Failed to serialize comparison: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&comparison).unwrap_or_default()
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    println!(
+        "vk-evolve bench --compare | {} | {} {}",
+        comparison.gpu.name, comparison.gpu.driver_name, comparison.gpu.driver_info
+    );
+    println!(
+        "  baseline:  {} ({})",
+        comparison.baseline.build_commit, comparison.baseline_binary
+    );
+    println!(
+        "  candidate: {} ({})",
+        comparison.candidate.build_commit, comparison.candidate_binary
+    );
+    println!("  model:     {}", comparison.baseline.model_type);
+    if comparison.baseline.power_profile != comparison.candidate.power_profile {
+        println!(
+            "  [WARN] Power profile changed between runs: baseline={:?}, candidate={:?}",
+            comparison.baseline.power_profile, comparison.candidate.power_profile
+        );
+    } else if let Some(pp) = &comparison.baseline.power_profile {
+        println!("  power:     {pp}");
+    }
+    println!();
+    println!(
+        "{:<16} {:>15} {:>16} {:>10} {:>9}",
+        "Test", "Baseline (t/s)", "Candidate (t/s)", "Delta", "Speedup"
+    );
+    println!("{}", "-".repeat(70));
+    for r in &comparison.rows {
+        println!(
+            "{:<16} {:>15.2} {:>16.2} {:>+9.2}% {:>8.2}x",
+            r.test, r.baseline_avg_ts, r.candidate_avg_ts, r.delta_pct, r.speedup
+        );
+    }
+
+    println!();
+    println!("Markdown summary (copy/paste into upstream PRs or issues):");
+    println!();
+    print!("{}", bench::format_compare_markdown(&comparison));
+
+    if let Some(export_path) = &args.export {
+        println!();
+        println!("Saved comparison JSON -> {}", export_path.display());
+    }
+
+    ExitCode::SUCCESS
+}
+
 fn run_bench(args: BenchArgs) -> ExitCode {
+    if args.compare.is_some() {
+        if args.from_json.is_some() {
+            eprintln!("Cannot combine --compare with --from-json.");
+            return ExitCode::FAILURE;
+        }
+        return run_bench_compare(args);
+    }
+
     let entry = if let Some(json_path) = &args.from_json {
         let raw_json = match fs::read_to_string(json_path) {
             Ok(s) => s,

@@ -54,6 +54,9 @@ vk-evolve bench
 
 # Or use a local llama-bench binary and GGUF model
 vk-evolve bench --llama-bench ./llama-bench --model ./qwen2.5-3b-instruct-q4_k_m.gguf
+
+# Back-to-back A/B comparison against a patched llama-bench build (prints delta table + Markdown)
+vk-evolve bench --compare ./patched/llama-bench
 ```
 
 ### 2. Check your GPU (`doctor`)

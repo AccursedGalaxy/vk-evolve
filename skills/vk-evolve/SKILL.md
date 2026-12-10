@@ -2,7 +2,7 @@
 name: vk-evolve
 description: |
   Diagnose, profile, and optimize ggml-vulkan compute performance in llama.cpp and whisper.cpp on consumer AMD Radeon (RDNA 2, RDNA 3, RX 6800 XT, RX 7900 XTX, Radeon 780M, 890M, Strix Halo, Steam Deck) and Intel Arc (A770, B580) GPUs.
-  Use when users ask to speed up llama.cpp or whisper.cpp on Vulkan, debug slow prompt processing or tg128 decode, interpret GGML_VK_PERF_LOGGER=1 output, check Linux amdgpu pp_dpm_mclk 456 MHz vs COMPUTE clock traps, inspect RADV_DEBUG=shaderstats, or validate ggml-vulkan shaders (flash_attn.comp, flash_attn_cm1.comp, mul_mmq.comp, mul_mat_vec_q) with glslc, spirv-val, and VK_LAYER_KHRONOS_validation.
+  Use when users ask to speed up llama.cpp or whisper.cpp on Vulkan, debug slow prompt processing or tg128 decode, interpret GGML_VK_PERF_LOGGER=1 output, check Linux amdgpu pp_dpm_mclk and COMPUTE vs auto power profiles, inspect RADV_DEBUG=shaderstats, or validate ggml-vulkan shaders (flash_attn.comp, flash_attn_cm1.comp, mul_mmq.comp, mul_mat_vec_q) with glslc, spirv-val, and VK_LAYER_KHRONOS_validation.
 license: MIT
 ---
 
@@ -10,7 +10,7 @@ license: MIT
 
 Use this workflow when optimizing `llama.cpp` or `whisper.cpp` on Vulkan for consumer AMD, Intel, or handheld GPUs. Prefer stock `llama.cpp` / `whisper.cpp` commands when the user does not have `vk-evolve` installed.
 
-## 1. Check hardware, driver, and clock traps first
+## 1. Check hardware, driver, and power profiles first
 
 Before touching flags or shaders, rule out driver and clock issues:
 
@@ -19,7 +19,7 @@ Before touching flags or shaders, rule out driver and clock issues:
   vk-evolve doctor
   ```
   (Or check `vulkaninfo --summary` if `vk-evolve` is not installed.)
-- On AMD Linux (`amdgpu`), check whether VRAM is stuck at `456 MHz` under `BOOTUP_DEFAULT` (`auto`) during short `tg128` bursts:
+- On AMD Linux (`amdgpu`), check your active memory clock state and power profile (`BOOTUP_DEFAULT` / `auto` vs. locked `COMPUTE`) so DPM ramp behavior does not skew short `tg128` runs:
   ```bash
   cat /sys/class/drm/card*/device/pp_dpm_mclk
   cat /sys/class/drm/card*/device/pp_power_profile_mode

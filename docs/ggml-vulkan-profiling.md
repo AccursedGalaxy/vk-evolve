@@ -80,4 +80,4 @@ Micro-benchmark or end-to-end speedups do not count until the shader passes stat
 
 ## 5. Check GPU clocks before blaming a shader
 
-On Linux with `amdgpu`, the default `auto` power profile can hold VRAM at 456 MHz during short decode bursts instead of 1000 MHz, cutting `tg128` throughput roughly in half. See the [AMD RDNA 2 guide](gpus/amd-rdna2.md) for the exact `pp_dpm_mclk` check.
+On Linux with `amdgpu`, the default `BOOTUP_DEFAULT` (`auto`) power profile can ramp VRAM clocks differently than locked `COMPUTE` mode during short decode bursts. Record your `pp_dpm_mclk` state and power profile, and compare stock vs. patched under the same clock mode. See the [AMD RDNA 2 guide](gpus/amd-rdna2.md) for the exact `pp_dpm_mclk` check.

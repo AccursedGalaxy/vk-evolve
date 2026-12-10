@@ -5,7 +5,10 @@ baseurl: "/vk-evolve"
 plugins:
   - jekyll-seo-tag
   - jekyll-sitemap
+  - jekyll-feed
   - jekyll-relative-links
+twitter:
+  card: summary_large_image
 relative_links:
   enabled: true
   collections: true
@@ -14,57 +17,74 @@ defaults:
       path: ""
     values:
       layout: default
+      image:
+        path: /assets/og-card.png
+        width: 1200
+        height: 630
   - scope:
       path: "results/llama-flash-attn-rdna2.md"
     values:
+      title: "llama.cpp RDNA 2 Flash Attention results"
       description: "RX 6800 XT (RDNA 2, Mesa RADV) llama.cpp Flash Attention scalar Wave32 results: +6% to +19% prompt processing on f16 and q8_0 KV, tg128 neutral."
   - scope:
       path: "results/llama-moe-rdna2.md"
     values:
+      title: "llama.cpp RDNA 2 MoE MUL_MAT_ID prefill results"
       description: "RX 6800 XT (RDNA 2, Mesa RADV) OLMoE-1B-7B MUL_MAT_ID audit and prefill patch: +7.84% pp2048 at d=0 and +5.41% at d=4096 under COMPUTE clocks."
   - scope:
       path: "results/llama-prefill-rdna2.md"
     values:
+      title: "llama.cpp RDNA 2 quantized prefill results"
       description: "RX 6800 XT (RDNA 2, Mesa RADV) llama.cpp quantized prefill mul_mmq tuning: +14.4% pp512, +12.7% pp2048, and +11.5% pp4096 on Qwen2.5-3B Q4_K_M."
   - scope:
       path: "results/llama-rdna3-bf16-audit.md"
     values:
+      title: "RDNA 3 Vulkan bf16 MUL_MAT slowdown audit"
       description: "Root-cause audit of RX 7900 XTX (RDNA 3) Vulkan bf16 MUL_MAT running 4.6x to 5.8x slower than ROCm WMMA, using ggml-org/llama.cpp#34180 profiles."
   - scope:
       path: "results/llama-rdna3-q6k-ab-kit.md"
     values:
+      title: "RDNA 3 Q6_K coopmat A/B test kit"
       description: "Stock llama.cpp A/B test kit with two standalone git-apply patches for RDNA 3 Q6_K cooperative-matrix mul_mmq_cm1.comp, awaiting RX 7900 XTX timing."
   - scope:
       path: "results/llama-rdna3-q6k-baseline.md"
     values:
+      title: "RX 7900 XTX Vulkan vs. ROCm Q6_K baseline"
       description: "Stock RX 7900 XTX (RDNA 3, Mesa RADV) Vulkan vs. ROCm Q6_K llama.cpp baseline summarized from public ggml-org/llama.cpp#34180 profiling data."
   - scope:
       path: "results/llama-tg128-baseline-rdna2.md"
     values:
+      title: "llama.cpp RDNA 2 tg128 stock baseline profile"
       description: "Stock RX 6800 XT (RDNA 2, Mesa RADV) llama.cpp tg128 single-token decode profile with per-op GGML_VK_PERF_LOGGER=1 timings and amdgpu clock analysis."
   - scope:
       path: "results/llama-tg128-rdna2.md"
     values:
+      title: "llama.cpp RDNA 2 tg128 decode results"
       description: "RX 6800 XT (RDNA 2) llama.cpp tg128 decode patch: +4.96% to +6.00% on Q4_K_M and Q4_0 and +1.80% to +1.89% on Q8_0 across COMPUTE and auto clocks."
   - scope:
       path: "results/phase0-whisper-baseline.md"
     values:
+      title: "Phase 0 whisper.cpp Vulkan baseline on RX 6800 XT"
       description: "Phase 0 stock whisper.cpp ggml-vulkan baseline on RX 6800 XT (Mesa RADV): end-to-end timings and per-op bottleneck breakdown for base.en and large-v3-turbo."
   - scope:
       path: "results/phase2-flash-attn-results.md"
     values:
+      title: "Phase 2 flash_attn.comp RDNA 2 tuning results"
       description: "Phase 2 ggml-vulkan flash_attn.comp micro-benchmark and RDNA 2 Wave32 scalar tuning results on RX 6800 XT with CPU-reference and validation checks."
   - scope:
       path: "results/whisper-decoder-results.md"
     values:
+      title: "whisper.cpp decoder optimization results"
       description: "Combined whisper.cpp decoder optimization results on RX 6800 XT (Mesa RADV) across ggml-vulkan scale folding, NORM_MUL_ADD fusion, and batch matmul."
   - scope:
       path: "results/whisper-decoder-split.md"
     values:
+      title: "Isolated whisper.cpp decoder patch benchmarks"
       description: "Isolated RX 6800 XT benchmarks for three standalone whisper.cpp decoder patches: scale fold (#4244), fused NORM_MUL_ADD, and Batch-N MUL_MAT_ADD."
   - scope:
       path: "results/leaderboard/README.md"
     values:
+      title: "Community ggml-vulkan GPU leaderboard"
       description: "Community ggml-vulkan GPU leaderboard for Qwen2.5-3B-Instruct-Q4_K_M llama-bench runs and GGML_VK_PERF_LOGGER=1 profiles across AMD, Intel, and handhelds."
 markdown: kramdown
 kramdown:

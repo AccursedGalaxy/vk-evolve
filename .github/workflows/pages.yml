@@ -35,6 +35,7 @@ jobs:
           cp docs/_config.yml _site_src/_config.yml
           cp -r docs/_layouts _site_src/_layouts
           cp -r docs/assets _site_src/assets
+          cp docs/assets/favicon.ico _site_src/favicon.ico
           sed \
             -e 's|(\./|(docs/|g' \
             -e 's|(\.\./|(|g' \

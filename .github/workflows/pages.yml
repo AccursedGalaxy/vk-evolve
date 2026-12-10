@@ -25,6 +25,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Assemble site source
         run: |
@@ -44,6 +46,70 @@ jobs:
           cp -r docs/gpus _site_src/docs/gpus
           cp docs/ggml-vulkan-profiling.md _site_src/docs/ggml-vulkan-profiling.md
           cp -r results/* _site_src/results/
+
+          # Generate /llms-full.txt by bundling llms.txt, guides, and leaderboard
+          {
+            cat llms.txt
+            for f in docs/ggml-vulkan-profiling.md docs/gpus/amd-rdna2.md docs/gpus/amd-rdna3.md docs/gpus/intel-arc-and-apus.md results/leaderboard/README.md; do
+              printf '\n---\n\n'
+              awk 'NR==1 && $0=="---" { in_fm=1; next } in_fm && $0=="---" { in_fm=0; next } !in_fm { print }' "$f"
+            done
+          } > _site_src/llms-full.txt
+
+          # Inject per-page last_modified_at from git history so jekyll-sitemap emits <lastmod>
+          python3 - <<'PY'
+          import os, subprocess
+
+          cfg_path = "_site_src/_config.yml"
+          with open(cfg_path, "r", encoding="utf-8") as f:
+              text = f.read()
+
+          entries = []
+          for root, _, files in os.walk("_site_src"):
+              for name in sorted(files):
+                  if not name.endswith(".md"):
+                      continue
+                  site_rel = os.path.relpath(os.path.join(root, name), "_site_src").replace(os.sep, "/")
+                  repo_rel = "docs/index.md" if site_rel == "index.md" else site_rel
+                  ts = subprocess.check_output(
+                      ["git", "log", "-1", "--format=%cI", "--", repo_rel],
+                      text=True,
+                  ).strip()
+                  if ts:
+                      entries.append(
+                          f'  - scope:\n'
+                          f'      path: "{site_rel}"\n'
+                          f'    values:\n'
+                          f'      last_modified_at: "{ts}"\n'
+                      )
+
+          marker = "defaults:\n"
+          idx = text.find(marker)
+          if idx == -1:
+              text = text.rstrip("\n") + "\ndefaults:\n" + "".join(entries)
+          else:
+              # Append after existing defaults block (before next top-level key or EOF)
+              lines = text.splitlines(keepends=True)
+              out = []
+              in_defaults = False
+              inserted = False
+              for line in lines:
+                  if not in_defaults and line.startswith("defaults:"):
+                      in_defaults = True
+                      out.append(line)
+                      continue
+                  if in_defaults and not inserted and line.strip() and not line.startswith((" ", "\t", "#")):
+                      out.extend(entries)
+                      inserted = True
+                      in_defaults = False
+                  out.append(line)
+              if in_defaults and not inserted:
+                  out.extend(entries)
+              text = "".join(out)
+
+          with open(cfg_path, "w", encoding="utf-8") as f:
+              f.write(text)
+          PY
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

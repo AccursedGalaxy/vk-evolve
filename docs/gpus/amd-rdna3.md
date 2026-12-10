@@ -1,5 +1,5 @@
 ---
-title: "Vulkan Q6_K, bf16, and cooperative matrix bottlenecks on AMD RDNA 3 (RX 7600 / 7700 / 7800 / 7900 XT / XTX)"
+title: "AMD RDNA 3 Vulkan Q6_K and bf16 bottlenecks"
 description: "Root-cause audit of AMD RX 7900 XTX Vulkan bf16 MUL_MAT slowdowns vs. ROCm WMMA and a 3-minute stock llama.cpp A/B test kit for RDNA 3 Q6_K mul_mmq_cm1.comp cooperative-matrix kernels."
 target_repo: "ggml-org/llama.cpp"
 backend: "ggml-vulkan"

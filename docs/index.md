@@ -1,5 +1,5 @@
 ---
-title: "vk-evolve: ggml-vulkan profiling, GPU guides, and verified patches"
+title: "ggml-vulkan profiling, GPU guides & patches"
 description: "Vulkan diagnostics, GGML_VK_PERF_LOGGER profiling guides, and hardware-verified compute shader patches for llama.cpp and whisper.cpp on AMD Radeon, Intel Arc, and handheld GPUs."
 ---
 
@@ -47,6 +47,8 @@ All measurements below are from a single AMD Radeon RX 6800 XT (`gfx1030`, Mesa 
 | `llama.cpp` MoE prefill (`MUL_MAT_ID`) | `BK_STEP=4`, strided LDS, `AMD_RDNA2` `128x64` `mmqid` tile | `OLMoE` (`COMPUTE` clocks): +7.84% `pp2048` (`d=0`), +5.41% (`d=4096`) | [Report](../results/llama-moe-rdna2.md) · [Patch](../results/llama-moe-rdna2.patch) |
 | `llama.cpp` token generation (`tg128`) | `AMD_RDNA2`-only `DMMV_WG_SIZE_LARGE` + float-dequant cutoff | `Q4_K_M`: +5.51% to +5.88% (`COMPUTE`), +4.96% to +5.29% (`auto`); `Q4_0`: +5.66% to +6.00% (`auto`); `Q8_0`: +1.80% to +1.89% (`auto`) | [Report](../results/llama-tg128-rdna2.md) · [Patch](../results/llama-tg128-rdna2.patch) |
 | `whisper.cpp` fused `NORM_MUL_ADD` | Fuse `NORM + MUL (+ ADD)` with 1D broadcast bias (plus `scale fold` `#4244` and `Batch-N` in split report) | `NORM_MUL_ADD` (`COMPUTE`): `whisper-bench` Total -14.1% (`base.en`) / -8.3% (`large-v3-turbo-q5_0`); `whisper-cli` end-to-end Total -3.4% / -1.8% | [Split report](../results/whisper-decoder-split.md) · [Patch](../results/whisper-norm-mul-add.patch) |
+
+Earlier baseline and micro-benchmark logs: [Phase 0 stock `whisper.cpp` baseline](../results/phase0-whisper-baseline.md) and [Phase 2 `flash_attn.comp` micro-benchmark](../results/phase2-flash-attn-results.md).
 
 ## Zero-CLI GPU benchmark
 

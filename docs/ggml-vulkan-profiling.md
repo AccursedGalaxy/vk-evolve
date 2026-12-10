@@ -1,5 +1,5 @@
 ---
-title: "Diagnosing slow llama.cpp and whisper.cpp Vulkan performance with GGML_VK_PERF_LOGGER=1"
+title: "ggml-vulkan profiling with GGML_VK_PERF_LOGGER"
 description: "How to profile ggml-vulkan kernels using GGML_VK_PERF_LOGGER=1, map slow ops to GLSL shaders, inspect RADV_DEBUG=shaderstats, and validate patches with spirv-val and VK_LAYER_KHRONOS_validation."
 target_repo: "ggml-org/llama.cpp"
 backend: "ggml-vulkan"

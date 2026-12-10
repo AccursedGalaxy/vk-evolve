@@ -1,5 +1,5 @@
 ---
-title: "Vulkan profiling and benchmarks on Intel Arc (A770 / B580) and AMD APUs (Radeon 780M / 890M / Strix Halo)"
+title: "Intel Arc & AMD APU Vulkan profiling guide"
 description: "Check ReBAR / BAR1 limits, cooperative-matrix capabilities, and capture per-op GGML_VK_PERF_LOGGER=1 profiles for llama.cpp and whisper.cpp on Intel Arc and AMD integrated GPUs."
 target_repo: "ggml-org/llama.cpp"
 backend: "ggml-vulkan"

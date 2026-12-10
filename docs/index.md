@@ -45,8 +45,8 @@ All measurements below are from a single AMD Radeon RX 6800 XT (`gfx1030`, Mesa 
 | `llama.cpp` Flash Attention (`f16` / `q8_0` KV) | Wave32 scalar `Q_IN_REGS`, `exp2()`, `fma()` | +6% to +19% prompt processing (+18% to +19% at `pp8192`); `tg128` neutral | [Report](../results/llama-flash-attn-rdna2.md) · [Patch](../results/llama-flash-attn-rdna2.patch) |
 | `llama.cpp` quantized prefill (`mul_mmq`) | `128x64`/`128x128` tiles, strided LDS, `Q5_K`/`Q6_K` `BK_STEP=2`, `split_k` | +14.4% `pp512`, +12.7% `pp2048`, +11.5% `pp4096`; `tg128` neutral | [Report](../results/llama-prefill-rdna2.md) · [Patch](../results/llama-prefill-rdna2.patch) |
 | `llama.cpp` MoE prefill (`MUL_MAT_ID`) | `BK_STEP=4`, strided LDS, `AMD_RDNA2` `128x64` `mmqid` tile | `OLMoE` (`COMPUTE` clocks): +7.84% `pp2048` (`d=0`), +5.41% (`d=4096`) | [Report](../results/llama-moe-rdna2.md) · [Patch](../results/llama-moe-rdna2.patch) |
-| `llama.cpp` token generation (`tg128`) | `AMD_RDNA2`-only `DMMV_WG_SIZE_LARGE` + float-dequant cutoff | +4.96% to +6.00% on `Q4_K_M` and `Q4_0`; +1.80% to +1.89% on `Q8_0` | [Report](../results/llama-tg128-rdna2.md) · [Patch](../results/llama-tg128-rdna2.patch) |
-| `whisper.cpp` decoder | Scale fold (`#4244`), fused `NORM_MUL_ADD`, Batch-N `MUL_MAT_ADD` | `NORM_MUL_ADD`: -14.1% (`base.en`) / -8.3% (`large-v3-turbo-q5_0`) Total | [Split report](../results/whisper-decoder-split.md) |
+| `llama.cpp` token generation (`tg128`) | `AMD_RDNA2`-only `DMMV_WG_SIZE_LARGE` + float-dequant cutoff | `Q4_K_M`: +5.51% to +5.88% (`COMPUTE`), +4.96% to +5.29% (`auto`); `Q4_0`: +5.66% to +6.00% (`auto`); `Q8_0`: +1.80% to +1.89% (`auto`) | [Report](../results/llama-tg128-rdna2.md) · [Patch](../results/llama-tg128-rdna2.patch) |
+| `whisper.cpp` fused `NORM_MUL_ADD` | Fuse `NORM + MUL (+ ADD)` with 1D broadcast bias (plus `scale fold` `#4244` and `Batch-N` in split report) | `NORM_MUL_ADD` (`COMPUTE`): `whisper-bench` Total -14.1% (`base.en`) / -8.3% (`large-v3-turbo-q5_0`); `whisper-cli` end-to-end Total -3.4% / -1.8% | [Split report](../results/whisper-decoder-split.md) · [Patch](../results/whisper-norm-mul-add.patch) |
 
 ## Zero-CLI GPU benchmark
 

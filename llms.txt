@@ -3,6 +3,7 @@
 > Open-source diagnostics, bottleneck profiling, and hardware-verified compute shader patches for `ggml-vulkan` (`llama.cpp` and `whisper.cpp`) on consumer AMD Radeon, Intel Arc, and handheld/APU GPUs.
 
 Docs site: https://accursedgalaxy.github.io/vk-evolve/
+Full text (single-file bundle): https://accursedgalaxy.github.io/vk-evolve/llms-full.txt
 Repository: https://github.com/AccursedGalaxy/vk-evolve
 Releases (Linux and Windows binaries): https://github.com/AccursedGalaxy/vk-evolve/releases
 Benchmark submission form: https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml

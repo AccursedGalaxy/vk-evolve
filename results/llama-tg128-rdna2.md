@@ -41,18 +41,18 @@ Measured back-to-back on stock `efa8709` vs. patched `efa8709` through `./benchm
 
 At `d=0` (`f16` KV), effective model-weight bandwidth rises from 334.4 GB/s (65.3% of 512 GB/s) to 353.4 GB/s (69.0% of 512 GB/s).
 
-### Dynamic `auto` performance level (`power_dpm_force_performance_level=auto`)
+### Default power settings (`power_dpm_force_performance_level=auto`, `pp_power_profile_mode=0 BOOTUP_DEFAULT`)
 
-Confirmed after switching `power_dpm_force_performance_level` back to `auto` (`pp_power_profile_mode` remained at `COMPUTE` state 5, `pp_dpm_mclk` 1000 MHz under load):
+Confirmed after resetting `pp_power_profile_mode` to `0` (`BOOTUP_DEFAULT`) and `power_dpm_force_performance_level` to `auto` (`pp_dpm_mclk` 1000 MHz under load):
 
 | KV cache | Test | Stock `efa8709` (t/s) | Patched (t/s) | Delta |
 | --- | --- | ---: | ---: | ---: |
-| `f16` / `f16` | `tg128 @ d=0` | `168.05 ± 0.52` | `177.67 ± 0.07` | +5.72% (+9.62 t/s) |
-| `f16` / `f16` | `tg128 @ d=4096` | `157.05 ± 0.90` | `165.47 ± 0.25` | +5.36% (+8.42 t/s) |
-| `q8_0` / `q8_0` | `tg128 @ d=0` | `159.99 ± 0.10` | `168.83 ± 0.12` | +5.53% (+8.84 t/s) |
-| `q8_0` / `q8_0` | `tg128 @ d=4096` | `151.12 ± 0.29` | `159.06 ± 0.15` | +5.25% (+7.94 t/s) |
-| `f16` / `f16` | `pp512 @ d=0` | `3580.62 ± 19.85` | `3588.72 ± 11.94` | +0.23% (neutral) |
-| `f16` / `f16` | `pp512 @ d=4096` | `2475.97 ± 21.80` | `2477.15 ± 29.39` | +0.05% (neutral) |
+| `f16` / `f16` | `tg128 @ d=0` | `168.51 ± 0.12` | `177.39 ± 0.16` | +5.27% (+8.88 t/s) |
+| `f16` / `f16` | `tg128 @ d=4096` | `157.22 ± 0.40` | `165.02 ± 0.49` | +4.96% (+7.80 t/s) |
+| `q8_0` / `q8_0` | `tg128 @ d=0` | `160.02 ± 0.28` | `168.49 ± 0.10` | +5.29% (+8.47 t/s) |
+| `q8_0` / `q8_0` | `tg128 @ d=4096` | `150.95 ± 0.45` | `158.51 ± 0.26` | +5.01% (+7.56 t/s) |
+| `f16` / `f16` | `pp512 @ d=0` | `3591.91 ± 2.35` | `3596.36 ± 12.25` | +0.12% (neutral) |
+| `f16` / `f16` | `pp512 @ d=4096` | `2439.35 ± 14.83` | `2442.11 ± 13.12` | +0.11% (neutral) |
 
 ## Per-op GPU timing profile (`GGML_VK_PERF_LOGGER=1`, `f16` KV `d=0`, steady-state median of tokens 16 to 64)
 
@@ -87,7 +87,7 @@ Note on `RMS_NORM_MUL` / `FLASH_ATTN_EXT` / `GLU`: removing `quantize_q8_1` disp
 ## Scope and limits
 
 - **Single GPU and model:** Measured only on one AMD Radeon RX 6800 XT (Mesa RADV) with `Qwen2.5-3B-Instruct-Q4_K_M` (`Q4_K` + `Q6_K` weights).
-- **Power profile note:** Gains hold identically (+5.25% to +5.72%) under both `power_dpm_force_performance_level=manual` (`COMPUTE`) and `power_dpm_force_performance_level=auto` (note that `pp_power_profile_mode` stayed on `COMPUTE` state 5 after switching to `auto`).
+- **Power profile note:** Gains hold similarly under both locked `COMPUTE` (+5.51% to +5.88%) and default `auto` + `BOOTUP_DEFAULT` (+4.96% to +5.29%).
 - **Affected RDNA 2 quant types:** Although strictly gated to `AMD_RDNA2` (zero effect on RDNA 3/4, GCN, NVIDIA, or Intel), `k < 4096` in `ggml_vk_should_use_mmvq` affects all quantized `n == 1` mat-vecs (and `MUL_MAT_ID`) with `k < 4096` on RDNA 2, and `m <= 4096 && k >= 4096` in `ggml_vk_get_dequantize_mul_mat_vec` affects all types matching that shape on RDNA 2. Only `Q4_K` and `Q6_K` have been benchmarked end-to-end so far; `Q4_0`/`Q8_0` and MoE (`MUL_MAT_ID`) models should be checked before upstreaming.
 
 ## Correctness verification

@@ -1,0 +1,100 @@
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp
+index d75abd1..1ad00bd 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp
+@@ -304,11 +304,23 @@ void main() {
+             const uint K_SUB = BK / TK;
+ 
+ #if KSCALES == 2
+-            [[unroll]] for (uint h = 0; h < K_SUB; h++) {
+-                [[unroll]] for (uint r = 0; r < cms_per_row; r++) {
+-                    coopmat<int8_t, gl_ScopeSubgroup, TM, TK, gl_MatrixUseA> cache_a;
+-                    coopMatLoad(cache_a, buf_a_qs, (a_row0 + r * TM) * QPITCH + ks * (BK / 4) + h * (TK / 4), QPITCH, gl_CooperativeMatrixLayoutRowMajor);
++            float scale_b[cms_per_col];
++            [[unroll]] for (uint c = 0; c < cms_per_col; c++) {
++                scale_b[c] = buf_b_d[ks * BN + b_col0 + c * TN + elem_col0];
++            }
+ 
++            [[unroll]] for (uint h = 0; h < K_SUB; h++) {
++                coopmat<int8_t, gl_ScopeSubgroup, TM, TK, gl_MatrixUseA> cache_a[cms_per_row];
++                coopmat<int8_t, gl_ScopeSubgroup, TK, TN, gl_MatrixUseB> cache_b[cms_per_col];
++
++                [[unroll]] for (uint r = 0; r < cms_per_row; r++) {
++                    coopMatLoad(cache_a[r], buf_a_qs, (a_row0 + r * TM) * QPITCH + ks * (BK / 4) + h * (TK / 4), QPITCH, gl_CooperativeMatrixLayoutRowMajor);
++                }
++                [[unroll]] for (uint c = 0; c < cms_per_col; c++) {
++                    coopMatLoad(cache_b[c], buf_b_qs, ((b_col0 + c * TN) * QPITCH + ks * (BK / 4) + h * (TK / 4)) / 4, QPITCH / 4, gl_CooperativeMatrixLayoutColumnMajor);
++                }
++
++                [[unroll]] for (uint r = 0; r < cms_per_row; r++) {
+                     float scale_a[CM_ELEMS];
+                     float nbias_a[CM_ELEMS];
+                     [[unroll]] for (uint e = 0; e < CM_ELEMS; e++) {
+@@ -319,21 +331,16 @@ void main() {
+                     }
+ 
+                     [[unroll]] for (uint c = 0; c < cms_per_col; c++) {
+-                        coopmat<int8_t, gl_ScopeSubgroup, TK, TN, gl_MatrixUseB> cache_b;
+-                        coopMatLoad(cache_b, buf_b_qs, ((b_col0 + c * TN) * QPITCH + ks * (BK / 4) + h * (TK / 4)) / 4, QPITCH / 4, gl_CooperativeMatrixLayoutColumnMajor);
+-
+-                        const float scale_b_v = buf_b_d[ks * BN + b_col0 + c * TN + elem_col0];
+-
+                         coopmat<int32_t, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator> acc =
+                             coopmat<int32_t, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(
+                                 USE_MAGIC_BIAS ? ACC_BIAS_BITS : 0);
+-                        acc = coopMatMulAdd(cache_a, cache_b, acc);
++                        acc = coopMatMulAdd(cache_a[r], cache_b[c], acc);
+ 
+                         const uint tile_idx = r * cms_per_col + c;
+                         [[unroll]] for (uint e = 0; e < CM_ELEMS; e++) {
+                             sums[tile_idx * CM_ELEMS + e] = cm1_accumulate(
+                                 sums[tile_idx * CM_ELEMS + e], int(acc[e]),
+-                                scale_a[e], nbias_a[e], scale_b_v, -0.0);
++                                scale_a[e], nbias_a[e], scale_b[c], -0.0);
+                         }
+                     }
+                 }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl
+index c855ba7..ecccba8 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl
+@@ -350,7 +350,8 @@ void block_a_to_shmem(block_a_prefetch blk, uint buf_ib, uint ks, uint loadr, bo
+ struct block_a_prefetch {
+     uint32_t qs0;
+     uint32_t qs1;
+-    uint ib;
++    int16_t sc;
++    float16_t d;
+ };
+ 
+ block_a_prefetch block_a_load(uint ib, uint loadr) {
+@@ -383,7 +384,12 @@ block_a_prefetch block_a_load(uint ib, uint loadr) {
+ 
+     blk.qs0 = ql0 | (((qh0 >> qh_shift) & 0x03030303) << 4);
+     blk.qs1 = ql1 | (((qh1 >> qh_shift) & 0x03030303) << 4);
+-    blk.ib = ib;
++    blk.sc = int16_t(0);
++    blk.d = float16_t(0.0);
++    if (loadr == 0) {
++        blk.sc = data_a_packed16[ib_k].scales[sub];
++        blk.d = data_a_packed16[ib_k].d;
++    }
+ 
+     return blk;
+ }
+@@ -395,11 +401,10 @@ void block_a_to_shmem(block_a_prefetch blk, uint buf_ib, uint ks, uint loadr, bo
+     buf_a_qs[buf_ib * QPITCH + ks * (BK / 4) + loadr * 2 + 1] = v1;
+ 
+     if (loadr == 0) {
+-        const uint ib_k = blk.ib / 8;
+-        const uint sub = blk.ib % 8;
+-        i8vec2 sc = unpack8(int32_t(int16_t(data_a_packed16[ib_k].scales[sub]))).xy;
+-        buf_a_d[(ks * KSCALES    ) * BM + buf_ib] = in_bounds ? float(data_a_packed16[ib_k].d) * float(sc.x) : 0.0f;
+-        buf_a_d[(ks * KSCALES + 1) * BM + buf_ib] = in_bounds ? float(data_a_packed16[ib_k].d) * float(sc.y) : 0.0f;
++        i8vec2 sc = unpack8(int32_t(blk.sc)).xy;
++        const float d = float(blk.d);
++        buf_a_d[(ks * KSCALES    ) * BM + buf_ib] = in_bounds ? d * float(sc.x) : 0.0f;
++        buf_a_d[(ks * KSCALES + 1) * BM + buf_ib] = in_bounds ? d * float(sc.y) : 0.0f;
+     }
+ }
+ 

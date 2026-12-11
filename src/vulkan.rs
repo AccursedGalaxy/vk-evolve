@@ -265,7 +265,7 @@ pub fn probe_vulkan() -> VulkanProbe {
             && driver_name.to_ascii_lowercase().contains("radv")
         {
             tips.push(
-                "AMD RADV with cooperative matrix but without VK_KHR_shader_bfloat16 (default on RDNA 3 / GFX11): bf16 matmuls fall back to scalar FP32. On Mesa 26.1+, test RADV_PERFTEST=bfloat16 to opt in to bf16 cooperative matrix."
+                "AMD RADV with cooperative matrix but without VK_KHR_shader_bfloat16 (default on RDNA 3 / GFX11): bf16 matmuls fall back to scalar FP32. On Mesa 26.1+, test RADV_EXPERIMENTAL=bfloat16 (deprecated alias RADV_PERFTEST=bfloat16 on 26.1-26.2) to opt in to bf16 cooperative matrix."
                     .to_string(),
             );
         }

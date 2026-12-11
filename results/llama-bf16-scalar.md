@@ -2,7 +2,7 @@
 
 ## Summary
 
-GPUs without Vulkan `bf16` cooperative matrix support (all RDNA 2 GPUs, RDNA 3 on Mesa 25.x or default Mesa 26.x without `RADV_PERFTEST=bfloat16`, and other non-coopmat Vulkan devices) execute `bf16` `MUL_MAT` through the scalar FP32 fallback in `mul_mm.comp`.
+GPUs without Vulkan `bf16` cooperative matrix support (all RDNA 2 GPUs, RDNA 3 on Mesa 25.x or default Mesa 26.x without `RADV_EXPERIMENTAL=bfloat16`, and other non-coopmat Vulkan devices) execute `bf16` `MUL_MAT` through the scalar FP32 fallback in `mul_mm.comp`.
 
 [llama-bf16-scalar.patch](llama-bf16-scalar.patch) makes four targeted changes against stock `llama.cpp` `efa8709`:
 
@@ -63,4 +63,4 @@ Because stock `ggml-vulkan` lacked a `{GGML_TYPE_BF16, GGML_TYPE_F32}` pipeline,
 
 - Touches cross-vendor scalar `bf16` `MUL_MAT` and `MUL_MAT_ID` paths (`mul_mm.comp`, `mul_mm_funcs.glsl`, `vulkan-shaders-gen.cpp`, `ggml-vulkan.cpp`). Does not touch `COOPMAT` (`matmul_bf16_cm1`) or `COOPMAT2` (`matmul_bf16_cm2`) shaders.
 - Measured only on AMD RX 6800 XT (RDNA 2, Mesa RADV `26.2.5`, `auto` power profile). Runtime performance on RDNA 3 (Mesa 25.x fallback), Intel Arc, NVIDIA, and `MUL_MAT_ID` `bf16` shapes is not yet measured.
-- On RDNA 3 GPUs running Mesa 26.1+, enabling native `bf16` cooperative matrix via `RADV_PERFTEST=bfloat16` (if hardware BF16 precision is acceptable for the workload) will outperform any scalar FP32 fallback.
+- On RDNA 3 GPUs running Mesa 26.1+, enabling native `bf16` cooperative matrix via `RADV_EXPERIMENTAL=bfloat16` (deprecated alias `RADV_PERFTEST=bfloat16` on Mesa 26.1–26.2, removed in 26.3), if hardware BF16 precision is acceptable for the workload, will outperform any scalar FP32 fallback.

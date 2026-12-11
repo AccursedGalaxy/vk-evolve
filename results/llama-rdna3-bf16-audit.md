@@ -50,7 +50,9 @@ Enabling `bf16` cooperative matrix requires three gates in sequence:
 2. Runtime device extension: `ggml-vulkan.cpp:6067-6070` sets `bfloat16_support = true` only when the driver advertises `VK_KHR_shader_bfloat16` (and `GGML_VK_DISABLE_BFLOAT16` is unset). Lines `6156-6163` and `6207-6211` query `VkPhysicalDeviceShaderBfloat16FeaturesKHR::shaderBFloat16Type`.
 3. Matching cooperative-matrix mode: `ggml-vulkan.cpp:5783-5801` sets `device->coopmat_bf16_support = true` only if `bfloat16_support` is true and `vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR` reports a subgroup-scope `BF16 x BF16 + F32 -> F32` mode matching `(coopmat_m, coopmat_n, coopmat_k)`.
 
-If either gate 1 (build-time `GGML_VULKAN_BFLOAT16_GLSLC_SUPPORT`) or gates 2 and 3 (driver `VK_KHR_shader_bfloat16` and matching `BF16` cooperative-matrix properties on GFX11 in Mesa RADV 25.2.8) is unmet, `device->coopmat_bf16_support` stays `false` and pipeline creation skips `matmul_bf16_cm1` (`ggml-vulkan.cpp:3075-3077`). Checking `vulkaninfo` for `VK_KHR_shader_bfloat16` and inspecting the `ggml_vulkan` startup device line on an RDNA 3 host will confirm directly which gate tripped.
+If either gate 1 (build-time `GGML_VULKAN_BFLOAT16_GLSLC_SUPPORT`) or gates 2 and 3 (driver `VK_KHR_shader_bfloat16` and matching `BF16` cooperative-matrix properties on GFX11 in Mesa RADV 25.2.8) is unmet, `device->coopmat_bf16_support` stays `false` and pipeline creation skips `matmul_bf16_cm1` (`ggml-vulkan.cpp:3075-3077`).
+
+Upstream Mesa RADV status confirms why gate 2/3 trips on RDNA 3: `VK_KHR_shader_bfloat16` landed in RADV in Mesa 25.2, but was intentionally disabled by default on GFX11 (RDNA 3) due to hardware BF16 precision limitations (default-on is GFX12 / RDNA 4+). Newer Mesa releases (26.1+) expose an opt-in override, `RADV_EXPERIMENTAL=bfloat16` (with deprecated alias `RADV_PERFTEST=bfloat16` on Mesa 26.1–26.2, removed in 26.3), to enable `bf16` cooperative matrix on GFX11–11.5. Checking `vulkaninfo` for `VK_KHR_shader_bfloat16` and inspecting the `ggml_vulkan` startup device line (`bf16: 0` vs `bf16: 1`) confirms which gate is active on a given host.
 
 Pipeline creation then hits the explicit fallback block at `ggml-vulkan.cpp:3466-3486`:
 
@@ -130,7 +132,7 @@ Removing the `bf16` fallback does not close `Q8_0`'s full prefill gap by itself.
 - Re-evaluate `BM=128` vs `BM=64` when `m` is not a multiple of `128` and `m_tiles` is small: on `m=260, n=512`, `BM=64` cuts M-row waste from 32.3% (`124/384`) to 18.8% (`60/320`) and raises base tiles from `12` to `20`.
 - Narrow the `spirv-opt` disable rule in `vulkan-shaders-gen.cpp:367` so `-O` stays enabled for the scalar `matmul_bf16_fp32` shader (which does not emit `SPV_KHR_bfloat16`), subject to `glslc` and validation testing.
 
-These shader changes are untested on RDNA 3. As an unmeasured estimate, widening the scalar path could yield roughly 1.3x to 2x speedup (into an estimated 12 to 20 TFLOPS scalar FP32 range), while still remaining well below the measured `53.32 TFLOPS` ROCm WMMA throughput.
+These four changes are now implemented and verified in [llama-bf16-scalar.patch](llama-bf16-scalar.patch) and [llama-bf16-scalar.md](llama-bf16-scalar.md) against stock `llama.cpp` `efa8709`. On an RX 6800 XT (RDNA 2, Mesa RADV 26.2.5), the patch speeds up large-K `bf16` `MUL_MAT` shapes by **1.13x to 1.40x** (`m=2048, n=128, k=4096`: 1.40x; `m=4096, n=512, k=4096`: 1.34x; `m=260, n=512, k=8192`: 1.13x), stays neutral within noise on `m=8192, n=512, k=256` (0.98x GPU time, 1.03x wall-clock), passes CPU-reference and Vulkan validation checks with 0 errors, and cuts numerical error by orders of magnitude by removing `f32 -> bf16` activation truncation. RDNA 3 runtime measurements are still pending, and scalar FP32 still trails native `53.32 TFLOPS` ROCm WMMA.
 
 #### 2b. Opt-in `bf16 -> f16` cast to reach `coopmat1` WMMA (highest shader-side speedup, numerical risk)
 
@@ -138,7 +140,8 @@ On `coopmat_support && !coopmat_bf16_support` GPUs, converting `bf16` weights an
 
 The tradeoff is dynamic range: `f16` saturates at `65,504` (smallest normal `6.10e-5`) versus `bf16`'s `~3.39e38` (smallest normal `1.18e-38`). Models that keep specific projections in `bf16` often do so because activations or weights exceed `f16` range. Silent `bf16 -> f16` conversion risks `Inf`/`NaN` outputs and should only be exposed behind an explicit opt-in flag or `GGML_PREC` policy, never as an unconditional default.
 
-### 3. Driver lever (highest clean speedup long term, external dependency)
+### 3. Driver lever (highest clean speedup on Mesa 26.1+)
 
-- Exposing `VK_KHR_shader_bfloat16` (including subgroup cooperative matrix `BF16 x BF16 + F32 -> F32`) on GFX11 in Mesa RADV would activate `matmul_bf16_cm1` (`ggml-vulkan.cpp:3075-3077`) with full `bf16` dynamic range, provided `llama.cpp` is built with a `glslc` supporting `GL_EXT_bfloat16` (`GGML_VULKAN_BFLOAT16_GLSLC_SUPPORT`).
-- Whether RADV exposes `VK_KHR_shader_bfloat16` on GFX11 in a newer Mesa release is an external driver dependency; verify with `vulkaninfo` on the target Mesa version. Where `bf16` cooperative matrix is unavailable on GFX11, levers 1 and 2 are the actionable paths.
+- Mesa RADV intentionally leaves `VK_KHR_shader_bfloat16` disabled by default on GFX11 (RDNA 3) because of hardware BF16 precision quirks, enabling it by default only on GFX12 (RDNA 4+).
+- Starting in Mesa 26.1, RADV provides an opt-in environment variable: `RADV_EXPERIMENTAL=bfloat16` (also accepted via the deprecated alias `RADV_PERFTEST=bfloat16` on Mesa 26.1–26.2, removed in 26.3), which exposes `bf16` cooperative matrix support on GFX11–11.5. Combined with a `llama.cpp` build compiled with `GGML_VULKAN_BFLOAT16_GLSLC_SUPPORT`, this activates `matmul_bf16_cm1` (`ggml-vulkan.cpp:3075-3077`) with full `bf16` dynamic range.
+- Verify on the target RDNA 3 host with `RADV_EXPERIMENTAL=bfloat16 vulkaninfo | grep bfloat16` and confirm `bf16: 1` in the `ggml_vulkan` startup device line. On Mesa 25.x (where `RADV_EXPERIMENTAL=bfloat16` is unavailable), levers 1 and 2 remain the actionable paths.

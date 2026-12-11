@@ -22,7 +22,7 @@ Single-GPU measurements on RX 6800 XT (Mesa RADV). Bars use a fixed 0 to 20% sca
   <div class="m axis" aria-hidden="true"><span class="m-label"></span><span class="scale"><span style="left:0">0</span><span style="left:25%">5</span><span style="left:50%">10</span><span style="left:75%">15</span><span style="left:100%">20%</span></span><span></span></div>
   <div class="patch">
     <div class="patch-head"><h4>Flash Attention</h4><span class="links"><a href="https://github.com/ggml-org/llama.cpp/pull/34153">PR #34153</a><a href="../results/llama-flash-attn-rdna2.html">Report</a><a href="../results/llama-flash-attn-rdna2.patch">Patch</a></span></div>
-    <p class="how">Wave32 scalar <code>Q_IN_REGS</code>, <code>exp2()</code>, <code>fma()</code></p>
+    <p class="how">Wave32 scalar <code>Q_IN_REGS</code>, <code>exp2()</code>, <code>fma()</code>. <code>f16</code> and <code>q8_0</code> KV.</p>
     <div class="m"><span class="m-label"><code>pp2048</code></span><span class="bar" style="--lo:6.0;--hi:7.5"></span><span class="m-value">+6.0 to +7.5%</span></div>
     <div class="m"><span class="m-label"><code>pp4096</code></span><span class="bar" style="--lo:11.4;--hi:11.8"></span><span class="m-value">+11.4 to +11.8%</span></div>
     <div class="m"><span class="m-label"><code>pp8192</code></span><span class="bar" style="--lo:18.2;--hi:19.1"></span><span class="m-value">+18.2 to +19.1%</span></div>
@@ -30,20 +30,21 @@ Single-GPU measurements on RX 6800 XT (Mesa RADV). Bars use a fixed 0 to 20% sca
   </div>
   <div class="patch">
     <div class="patch-head"><h4>Quantized prefill</h4><span class="links"><a href="../results/llama-prefill-rdna2.html">Report</a><a href="../results/llama-prefill-rdna2.patch">Patch</a></span></div>
-    <p class="how"><code>mul_mmq</code> 128×64/128×128 tiles, strided LDS, <code>split_k</code></p>
+    <p class="how"><code>mul_mmq</code> 128×64/128×128 tiles, strided LDS, <code>Q5_K</code>/<code>Q6_K</code> <code>BK_STEP=2</code>, <code>split_k</code></p>
     <div class="m"><span class="m-label"><code>pp512</code></span><span class="bar" style="--lo:14.4;--hi:14.4"></span><span class="m-value">+14.4%</span></div>
     <div class="m"><span class="m-label"><code>pp2048</code></span><span class="bar" style="--lo:12.7;--hi:12.7"></span><span class="m-value">+12.7%</span></div>
     <div class="m"><span class="m-label"><code>pp4096</code></span><span class="bar" style="--lo:11.5;--hi:11.5"></span><span class="m-value">+11.5%</span></div>
+    <div class="m"><span class="m-label"><code>tg128</code></span><span></span><span class="m-value">neutral</span></div>
   </div>
   <div class="patch">
     <div class="patch-head"><h4>MoE prefill</h4><span class="links"><a href="../results/llama-moe-rdna2.html">Report</a><a href="../results/llama-moe-rdna2.patch">Patch</a></span></div>
-    <p class="how"><code>MUL_MAT_ID</code> <code>BK_STEP=4</code>, strided LDS, RDNA 2 128×64 tile. OLMoE, <code>COMPUTE</code> clocks.</p>
+    <p class="how"><code>MUL_MAT_ID</code> <code>BK_STEP=4</code>, strided LDS, <code>AMD_RDNA2</code> 128×64 <code>mmqid</code> tile. OLMoE, <code>COMPUTE</code> clocks.</p>
     <div class="m"><span class="m-label"><code>pp2048</code>, <code>d=0</code></span><span class="bar" style="--lo:7.84;--hi:7.84"></span><span class="m-value">+7.84%</span></div>
     <div class="m"><span class="m-label"><code>pp2048</code>, <code>d=4096</code></span><span class="bar" style="--lo:5.41;--hi:5.41"></span><span class="m-value">+5.41%</span></div>
   </div>
   <div class="patch">
     <div class="patch-head"><h4>Decode (<code>tg128</code>)</h4><span class="links"><a href="../results/llama-tg128-rdna2.html">Report</a><a href="../results/llama-tg128-rdna2.patch">Patch</a></span></div>
-    <p class="how">RDNA 2 <code>DMMV_WG_SIZE_LARGE</code> + float-dequant cutoff</p>
+    <p class="how"><code>AMD_RDNA2</code>-only <code>DMMV_WG_SIZE_LARGE</code> + float-dequant cutoff</p>
     <div class="m"><span class="m-label"><code>Q4_K_M</code> and <code>Q4_0</code></span><span class="bar" style="--lo:4.96;--hi:6.0"></span><span class="m-value">+4.96 to +6.00%</span></div>
     <div class="m"><span class="m-label"><code>Q8_0</code></span><span class="bar" style="--lo:1.8;--hi:1.89"></span><span class="m-value">+1.80 to +1.89%</span></div>
   </div>
@@ -51,14 +52,16 @@ Single-GPU measurements on RX 6800 XT (Mesa RADV). Bars use a fixed 0 to 20% sca
   <div class="m axis" aria-hidden="true"><span class="m-label"></span><span class="scale"><span style="left:0">0</span><span style="left:25%">-5</span><span style="left:50%">-10</span><span style="left:75%">-15</span><span style="left:100%">-20%</span></span><span></span></div>
   <div class="patch">
     <div class="patch-head"><h4>Scale fold</h4><span class="links"><a href="https://github.com/ggml-org/whisper.cpp/pull/4244">PR #4244</a><a href="../results/whisper-decoder-graph-scale.patch">Patch</a></span></div>
-    <p class="how">Fold Q/K scale into <code>flash_attn_ext</code></p>
-    <div class="m"><span class="m-label">Decoder and batched decode</span><span class="bar" style="--lo:2.8;--hi:5.4"></span><span class="m-value">-2.8 to -5.4%</span></div>
+    <p class="how">Fold Q/K scale into <code>flash_attn_ext</code>. Approximate figures.</p>
+    <div class="m"><span class="m-label">Decode and batched decode</span><span class="bar" style="--lo:2.8;--hi:5.4"></span><span class="m-value">-2.8 to -5.4%</span></div>
   </div>
   <div class="patch">
-    <div class="patch-head"><h4>Decoder fusions</h4><span class="links"><a href="../results/whisper-decoder-split.html">Report</a><a href="../results/whisper-norm-mul-add.patch">Patch</a></span></div>
-    <p class="how">Fused <code>NORM_MUL_ADD</code> and Batch-N <code>MUL_MAT_ADD</code></p>
-    <div class="m"><span class="m-label"><code>whisper-bench</code> total</span><span class="bar" style="--lo:8.3;--hi:14.1"></span><span class="m-value">-8.3 to -14.1%</span></div>
-    <div class="m"><span class="m-label"><code>whisper-cli</code> total</span><span class="bar" style="--lo:1.8;--hi:3.4"></span><span class="m-value">-1.8 to -3.4%</span></div>
+    <div class="patch-head"><h4>Fused <code>NORM_MUL_ADD</code></h4><span class="links"><a href="../results/whisper-decoder-split.html">Split report</a><a href="../results/whisper-norm-mul-add.patch">Patch</a></span></div>
+    <p class="how">Fuse <code>NORM + MUL (+ ADD)</code> with 1D broadcast bias. <code>whisper-bench</code> and <code>whisper-cli</code> totals for this patch alone, <code>COMPUTE</code> clocks.</p>
+    <div class="m"><span class="m-label">bench, <code>base.en</code></span><span class="bar" style="--lo:14.1;--hi:14.1"></span><span class="m-value">-14.1%</span></div>
+    <div class="m"><span class="m-label">bench, <code>large-v3-turbo-q5_0</code></span><span class="bar" style="--lo:8.3;--hi:8.3"></span><span class="m-value">-8.3%</span></div>
+    <div class="m"><span class="m-label">cli, <code>base.en</code></span><span class="bar" style="--lo:3.4;--hi:3.4"></span><span class="m-value">-3.4%</span></div>
+    <div class="m"><span class="m-label">cli, <code>large-v3-turbo-q5_0</code></span><span class="bar" style="--lo:1.8;--hi:1.8"></span><span class="m-value">-1.8%</span></div>
   </div>
   <h3>Operator level <span>single-op timing, not end-to-end</span></h3>
   <div class="patch">

@@ -2,7 +2,7 @@
 
 The patches in `results/` were measured on an RX 6800 XT (RDNA 2). This report applies five of them to stock `efa8709` and runs them on an RX 9070 (RDNA 4) to see whether they are safe and whether they help there.
 
-**Summary:** all five pass `test-backend-ops` (`FLASH_ATTN_EXT` and `MUL_MAT`) against the CPU backend with no failures. None changes end-to-end `llama-bench` throughput on this GPU beyond run-to-run noise: nearly all deltas are within ±2%. Two outliers in 3-repeat runs disappeared when rerun with 10 repeats; the one remaining (`flash-attn-rdna2`, `pp512@d4096` +5.6%) has a spread of that size and was not rerun.
+**Summary:** all five pass `test-backend-ops` (`FLASH_ATTN_EXT` and `MUL_MAT`) against the CPU backend with no failures. Not every patch reaches code that RX 9070 runs (see the next section); where they do, none changes end-to-end `llama-bench` throughput beyond run-to-run noise: nearly all deltas are within ±2%. Two outliers in 3-repeat runs disappeared when rerun with 10 repeats; the one remaining (`flash-attn-rdna2`, `pp512@d4096` +5.6%) has a spread of that size and was not rerun.
 
 ## Environment
 
@@ -13,6 +13,16 @@ The patches in `results/` were measured on an RX 6800 XT (RDNA 2). This report a
 - `llama.cpp`: stock `efa8709`, and `efa8709` + each patch, Vulkan backend, Release
 - Dates: 2026-12-11 (ReBAR off, 256 MiB BAR) and 2026-12-12 (ReBAR on); see the ReBAR note below
 - Not tested: `llama-tg128-rdna2.patch` (gated to `AMD_RDNA2` only) and `rdna3-q6k-full-bm128` (RDNA 3 only)
+
+## Which patched code RX 9070 reaches
+
+RDNA 4 with `VK_KHR_cooperative_matrix` takes different paths from RDNA 2, so not every patch runs on it. From reading the `efa8709` sources (not instrumented at runtime):
+
+- **`flash-attn-rdna2`:** the new Wave32 tuning sits in `get_fa_tuning_params_scalar` for `n_rows >= 64`. On RX 9070, `get_fa_tuning_params` picks `FA_COOPMAT1` for those (`coopmat1_fa_support`), so the tuning is not used for prefill. Decode (`n_rows == 1`) does use the scalar shader, and the shader's `exp2` rewrite (`USE_EXP2 = !LOGIT_SOFTCAP`) is active there; the `Q_IN_REGS` parts are not.
+- **`prefill-rdna2`:** the large-tile change only touches the non-coopmat branch, so the RX 9070 tiles are unchanged. The `mul_mmq.comp` indexing change is reached for dense `Q4_K` and `Q5_K`, because RDNA 4 skips the `cm1` integer pipelines for those types (`if (!rdna4)`) and stays on `mul_mmq.comp`. Dense `Q6_K` uses `mul_mmq_cm1` and is not affected.
+- **`moe-rdna2`:** on RDNA 4 every quantized `MUL_MAT_ID` type has a `matmul_id_subgroup_*_cm1` pipeline, and the `128x64` tile is gated to `AMD_RDNA2`, so the MoE part of the patch does not run here. Its `mul_mmq.comp` and `BK_STEP` changes do reach dense `Q4_K`/`Q5_K`. Its A/B is therefore a no-regression check, which also fits the 3-repeat `-11.9%` outlier being noise.
+- **`bf16-scalar`:** only changes the BF16 matmul path. The benchmark model is `Q4_K_M` with no BF16 weights, so this A/B does not exercise the patch; only `test-backend-ops -o MUL_MAT` (which includes BF16 cases) does. A BF16-model A/B is not included.
+- **`rdna3-q6k-loop-prefetch`:** targets `mul_mmq_cm1` for `Q6_K`, which RDNA 4 does use for dense `Q6_K`, so this A/B (14B `Q6_K` model) exercises it, with no measurable change.
 
 ## Correctness
 

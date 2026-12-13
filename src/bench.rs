@@ -414,7 +414,7 @@ fn extract_zip(archive: &Path, dest: &Path) -> Result<(), String> {
             .by_index(i)
             .map_err(|e| format!("Failed reading zip entry {i}: {e}"))?;
         let Some(rel) = entry.enclosed_name() else {
-            return Err(format!("Refusing unsafe zip entry path: {}", entry.name()));
+            return Err(format!("ZIP entry {i} has an unsafe or invalid path"));
         };
         let target = safe_archive_join(dest, &rel)?;
         if entry.is_dir() {
@@ -964,6 +964,31 @@ Available devices:
             Some("Vulkan1")
         );
         assert_eq!(parse_list_devices_match(out, "NVIDIA RTX 4090"), None);
+    }
+
+    #[test]
+    fn extracts_deflated_zip_and_rejects_parent_paths() {
+        let root = std::env::temp_dir().join(format!("vk-evolve-zip-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let archive = root.join("release.zip");
+        let dest = root.join("extracted");
+        let write_zip = |name: &str| {
+            let mut writer = zip::ZipWriter::new(File::create(&archive).unwrap());
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            writer.start_file(name, options).unwrap();
+            writer.write_all(b"test data").unwrap();
+            writer.finish().unwrap();
+        };
+
+        write_zip("bin/sample.txt");
+        extract_zip(&archive, &dest).unwrap();
+        assert_eq!(fs::read(dest.join("bin/sample.txt")).unwrap(), b"test data");
+
+        write_zip("../outside.txt");
+        assert!(extract_zip(&archive, &dest).is_err());
+        assert!(!root.join("outside.txt").exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

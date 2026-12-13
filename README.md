@@ -8,7 +8,9 @@ About 27% of PC GPUs are AMD Radeon or Intel Arc, alongside handhelds like the S
 
 On the RX 6800 XT, the percentages show changes in `llama.cpp` throughput (higher is better) and `whisper.cpp` runtime (lower is better).
 
-A contributor [tested five `llama.cpp` patches on an RX 9070 (RDNA 4)](results/llama-rdna4-ab.md). All five builds passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. End-to-end throughput stayed within run-to-run variation. Some benchmarks skipped the modified code paths on this GPU.
+A contributor [tested five `llama.cpp` patches on an RX 9070 (RDNA 4)](results/llama-rdna4-ab.md). All five builds passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. None showed a repeatable end-to-end speedup on that card. One Flash Attention result (`pp512@d4096`, +5.6%) varied about as much as the apparent gain and wasn't rerun.
+
+Some RX 9070 workloads skipped the modified code paths. The tests excluded the RDNA 2 decode patch (`llama-tg128-rdna2.patch`).
 
 | Target | Optimization | Measured result | Status / proof |
 | --- | --- | --- | --- |

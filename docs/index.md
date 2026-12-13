@@ -7,7 +7,7 @@ description: "Vulkan diagnostics, GGML_VK_PERF_LOGGER profiling guides, and hard
 
 Profiling notes, standalone `git apply` shader patches, and a small diagnostics CLI for ggml-vulkan. The patches are meant for upstream.
 
-An [independent RX 9070 test (RDNA 4)](../results/llama-rdna4-ab.html) covered five `llama.cpp` patches. All five builds passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. Throughput stayed within run-to-run variation. Some benchmarks skipped the modified code paths on this GPU.
+In [independent tests on an RX 9070 (RDNA 4)](../results/llama-rdna4-ab.html), five `llama.cpp` patches passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. None showed a repeatable end-to-end speedup. Some workloads skipped the modified code paths. The tests excluded the RDNA 2 decode patch.
 
 <dl class="rows">
   <div><dt>Reference hardware</dt><dd>AMD RX 6800 XT (<code>gfx1030</code>, Mesa RADV)</dd></div>

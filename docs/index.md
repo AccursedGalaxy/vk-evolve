@@ -5,7 +5,9 @@ description: "Vulkan diagnostics, GGML_VK_PERF_LOGGER profiling guides, and hard
 
 # Vulkan shader tuning for consumer AMD & Intel GPUs
 
-Profiling notes, standalone `git apply` shader patches, and a small diagnostics CLI for ggml-vulkan. The patches are meant for upstream. So far they have been measured on one RX 6800 XT, and they stay here until someone tests them on other cards.
+Profiling notes, standalone `git apply` shader patches, and a small diagnostics CLI for ggml-vulkan. The patches are meant for upstream.
+
+An [independent RX 9070 test (RDNA 4)](../results/llama-rdna4-ab.html) covered five `llama.cpp` patches. All five builds passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. Throughput stayed within run-to-run variation. Some benchmarks skipped the modified code paths on this GPU.
 
 <dl class="rows">
   <div><dt>Reference hardware</dt><dd>AMD RX 6800 XT (<code>gfx1030</code>, Mesa RADV)</dd></div>
@@ -15,7 +17,7 @@ Profiling notes, standalone `git apply` shader patches, and a small diagnostics 
 
 ## Measured patches
 
-Single-GPU measurements on RX 6800 XT (Mesa RADV). Bars use a fixed 0 to 20% scale. Where a result is a range, the solid part is the lowest measured change and the lighter part extends to the highest.
+The chart shows RX 6800 XT results on Mesa RADV. Bars use a fixed 0 to 20% scale. Where a result is a range, the solid part is the lowest measured change and the lighter part extends to the highest.
 
 <div class="results">
   <h3>llama.cpp <span>end-to-end throughput, higher is better</span></h3>

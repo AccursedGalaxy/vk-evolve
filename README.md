@@ -6,7 +6,11 @@ About 27% of PC GPUs are AMD Radeon or Intel Arc, alongside handhelds like the S
 
 ## Measured results (AMD RX 6800 XT / RDNA 2, Mesa RADV)
 
-All measurements below are from a single GPU (AMD Radeon RX 6800 XT on Mesa RADV). Results on other GPUs are not yet measured. `llama.cpp` percentages are throughput (higher is better); `whisper.cpp` percentages are time (lower is better).
+On the RX 6800 XT, the percentages show changes in `llama.cpp` throughput (higher is better) and `whisper.cpp` runtime (lower is better).
+
+A contributor [tested five `llama.cpp` patches on an RX 9070 (RDNA 4)](results/llama-rdna4-ab.md). All five builds passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. None showed a repeatable end-to-end speedup on that card. One Flash Attention result (`pp512@d4096`, +5.6%) varied about as much as the apparent gain and wasn't rerun.
+
+Some RX 9070 workloads skipped the modified code paths. The tests excluded the RDNA 2 decode patch (`llama-tg128-rdna2.patch`).
 
 | Target | Optimization | Measured result | Status / proof |
 | --- | --- | --- | --- |
@@ -21,7 +25,7 @@ All measurements below are from a single GPU (AMD Radeon RX 6800 XT on Mesa RADV
 Scope and limits across these patches:
 
 - `llama-prefill-rdna2.patch`: the `mul_mmq.comp` indexing and `BK_STEP=2` changes affect all devices running integer-dot `mul_mmq`, and `ggml_vk_amd_large_tile_supported` applies to discrete non-GCN AMD GPUs with `integer_dot_product` and without `coopmat_support`. `Q4_0` stays on the medium `64x64` tile (+0.2%, within noise).
-- `llama-moe-rdna2.patch`: `BK_STEP=4` for `MUL_MAT_ID`, bank-conflict-free LDS indexing in `mul_mmq.comp`, and dropping dense `Q5_K`/`Q6_K` `BK_STEP` from `4` to `2` in `mul_mmq_shmem_types.glsl` affect every GPU running integer-dot `mul_mmq` (shared-memory limits still gate larger tiles in `ggml_vk_matmul_int_shmem_support`), while the `128x64` `l_warptile_mmqid_int*` tile is gated strictly to `AMD_RDNA2`. Measured under locked `COMPUTE` clocks on `OLMoE-1B-7B-0125-Instruct-Q4_K_M` only; dense (non-MoE) end-to-end prefill, `auto` clocks, and other GPUs/quants are unmeasured. Targets stock `efa8709` independently and does not stack cleanly on top of `llama-prefill-rdna2.patch`.
+- `llama-moe-rdna2.patch`: `BK_STEP=4` for `MUL_MAT_ID`, bank-conflict-free LDS indexing in `mul_mmq.comp`, and dropping dense `Q5_K`/`Q6_K` `BK_STEP` from `4` to `2` in `mul_mmq_shmem_types.glsl` affect every GPU running integer-dot `mul_mmq` (shared-memory limits still gate larger tiles in `ggml_vk_matmul_int_shmem_support`), while the `128x64` `l_warptile_mmqid_int*` tile is gated strictly to `AMD_RDNA2`. The RX 6800 XT results cover `OLMoE-1B-7B-0125-Instruct-Q4_K_M` at locked `COMPUTE` clocks. Dense prefill, `auto` clocks and other quantizations remain untested on that card. The `efa8709` source indicates that the RX 9070 uses a different MoE path. This patch targets stock `efa8709` and does not apply cleanly on top of `llama-prefill-rdna2.patch`.
 - `llama-tg128-rdna2.patch`: gated to `AMD_RDNA2` only. End-to-end decode gains are measured on `Qwen2.5-3B-Instruct` in `Q4_K_M`, `Q4_0`, and `Q8_0` (both `d=0` and `d=4096`); applying the same float-dequant heuristic to `OLMoE-1B-7B-0125-Instruct-Q4_K_M` (`COMPUTE` clocks) also improved MoE `tg128` by +1.93% (`d=0`) and +1.12% (`d=4096`).
 - `whisper-norm-mul-add.patch` and `whisper-batch-n-mul-mat-add.patch`: both touch cross-vendor `ggml-vulkan` paths and have only been measured on RX 6800 XT. An earlier fourth change (`whisper-q50-mmvq-bypass.patch`, included in the combined `auto`-clock run in [results/whisper-decoder-results.md](results/whisper-decoder-results.md)) was dropped after isolated locked-clock testing in [results/whisper-decoder-split.md](results/whisper-decoder-split.md) measured 0.0% on `Decode` and +3.9% slower `Batchd` on `large-v3-turbo-q5_0`.
 

@@ -968,8 +968,22 @@ Available devices:
 
     #[test]
     fn extracts_deflated_zip_and_rejects_parent_paths() {
-        let root = std::env::temp_dir().join(format!("vk-evolve-zip-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
+        struct TestDir(PathBuf);
+        impl Drop for TestDir {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("vk-evolve-zip-{}-{stamp}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let dir = TestDir(path);
+        let root = &dir.0;
         let archive = root.join("release.zip");
         let dest = root.join("extracted");
         let write_zip = |name: &str| {
@@ -988,7 +1002,6 @@ Available devices:
         write_zip("../outside.txt");
         assert!(extract_zip(&archive, &dest).is_err());
         assert!(!root.join("outside.txt").exists());
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

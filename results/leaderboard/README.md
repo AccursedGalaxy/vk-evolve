@@ -6,12 +6,14 @@ Standard `llama.cpp` Vulkan throughput numbers and `GGML_VK_PERF_LOGGER=1` bottl
 
 | GPU | Driver / OS | ReBAR | CoopMat | `pp512` (t/s) | `pp2048` (t/s) | `tg128` (t/s) | `tg128 @ d=4096` | Build | File |
 | --- | --- | :---: | :---: | ---: | ---: | ---: | ---: | --- | --- |
+| AMD Radeon RX 9070 (RADV GFX1201) | Mesa 26.2.4-1ubuntu1~26.04.1 / Linux | Yes | Yes | 7429.18 | 7081.51 | 190.81 | 181.33 | `efa8709` | [amd-rx-9070-radv-llama.json](amd-rx-9070-radv-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | 3625.88 | 3311.32 | 169.90 | 156.19 | `756aea708` | [amd-rx-6800-xt-radv-llama.json](amd-rx-6800-xt-radv-llama.json) |
 
 ## Bottleneck profiles (`GGML_VK_PERF_LOGGER=1`)
 
 | GPU | Driver / OS | ReBAR | CoopMat | Workload | Total GPU ms | Top bottleneck | File |
 | --- | --- | :---: | :---: | --- | ---: | --- | --- |
+| AMD Radeon RX 9070 (RADV GFX1201) | Mesa 26.2.4-1ubuntu1~26.04.1 / Linux | Yes | Yes | `llama-qwen2.5-3b-q4_k_m` | 344.19 | `MUL_MAT` (41.8%), `MUL_MAT_VEC` (20.9%) | [amd-rx-9070-radv-llama.json](amd-rx-9070-radv-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `llama-qwen2.5-3b-q4_k_m` | 477.12 | `MUL_MAT` (52.3%), `MUL_MAT_VEC` (19.8%) | [amd-rx-6800-xt-radv-llama.json](amd-rx-6800-xt-radv-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` | 1118.30 | `MUL_MAT` (36.8%), `FLASH_ATTN_EXT` (19.3%) | [amd-rx-6800-xt-radv.json](amd-rx-6800-xt-radv.json) |
 

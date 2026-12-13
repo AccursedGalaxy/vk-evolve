@@ -1,0 +1,393 @@
+{
+  "schema_version": 2,
+  "os": "linux",
+  "arch": "x86_64",
+  "workload": "llama-qwen2.5-3b-q4_k_m",
+  "gpu": {
+    "index": 0,
+    "name": "AMD Radeon RX 9070 (RADV GFX1201)",
+    "vendor": "AMD",
+    "vendor_id": 4098,
+    "device_id": 30032,
+    "device_type": "Discrete GPU",
+    "api_version": "1.4.354",
+    "driver_name": "radv",
+    "driver_info": "Mesa 26.2.4-1ubuntu1~26.04.1",
+    "vram_mib": 16304,
+    "host_visible_vram_mib": 16304,
+    "uma": false,
+    "rebar": true,
+    "bar1_trap": false,
+    "subgroup_size": 64,
+    "min_subgroup_size": 32,
+    "max_subgroup_size": 64,
+    "shared_memory_bytes": 65536,
+    "fp16": true,
+    "int_dot": true,
+    "coopmat": true,
+    "warnings": [],
+    "tips": []
+  },
+  "bench": {
+    "source": "vk-evolve-bench",
+    "build_commit": "efa8709",
+    "build_number": 1,
+    "backends": "Vulkan",
+    "model_type": "qwen2 3B Q4_K - Medium",
+    "model_size_bytes": 2098976768,
+    "model_n_params": 3397103616,
+    "flash_attn": true,
+    "type_k": "f16",
+    "type_v": "f16",
+    "n_batch": 2048,
+    "n_ubatch": 512,
+    "gpu_info": "AMD Radeon RX 9070 (RADV GFX1201)",
+    "cpu_info": "AMD Ryzen 9 5900X 12-Core Processor",
+    "power_profile": "auto / BOOTUP_DEFAULT",
+    "tests": [
+      {
+        "test": "pp512",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 7429.182331,
+        "stddev_ts": 144.14965,
+        "samples": 10
+      },
+      {
+        "test": "pp2048",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 7081.50575,
+        "stddev_ts": 6.362545,
+        "samples": 10
+      },
+      {
+        "test": "tg128",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 190.812924,
+        "stddev_ts": 0.945153,
+        "samples": 10
+      },
+      {
+        "test": "pp512@d4096",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 5633.959529,
+        "stddev_ts": 130.283729,
+        "samples": 10
+      },
+      {
+        "test": "pp2048@d4096",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 5740.38354,
+        "stddev_ts": 6.787673,
+        "samples": 10
+      },
+      {
+        "test": "tg128@d4096",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 181.325495,
+        "stddev_ts": 0.767133,
+        "samples": 10
+      }
+    ]
+  },
+  "profile": {
+    "blocks": 35,
+    "total_gpu_ms": 344.1945700000001,
+    "by_family": [
+      {
+        "name": "MUL_MAT",
+        "dispatches": 498,
+        "total_us": 143922.69,
+        "avg_us": 289.0013855421687,
+        "share_pct": 41.814340650405946,
+        "max_gflops": 45609.4
+      },
+      {
+        "name": "MUL_MAT_VEC",
+        "dispatches": 2448,
+        "total_us": 72089.64,
+        "avg_us": 29.448382352941177,
+        "share_pct": 20.944444300791837,
+        "max_gflops": 1922.47
+      },
+      {
+        "name": "MUL_MAT_ADD",
+        "dispatches": 5909,
+        "total_us": 67996.80999999998,
+        "avg_us": 11.50732949737688,
+        "share_pct": 19.755340707437643,
+        "max_gflops": 1722.47
+      },
+      {
+        "name": "FLASH_ATTN_EXT",
+        "dispatches": 1260,
+        "total_us": 15205.069999999994,
+        "avg_us": 12.067515873015868,
+        "share_pct": 4.417579858973367,
+        "max_gflops": 24402.0
+      },
+      {
+        "name": "RMS_NORM_MUL",
+        "dispatches": 2555,
+        "total_us": 13492.959999999997,
+        "avg_us": 5.281001956947161,
+        "share_pct": 3.920154812436464,
+        "max_gflops": null
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 9995.360000000006,
+        "avg_us": 7.932825396825401,
+        "share_pct": 2.9039853824538846,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 6117.8,
+        "avg_us": 4.855396825396825,
+        "share_pct": 1.777424902432365,
+        "max_gflops": null
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 5310.080000000007,
+        "avg_us": 13.580767263427129,
+        "share_pct": 1.5427553084291845,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 4915.280000000001,
+        "avg_us": 3.9010158730158735,
+        "share_pct": 1.4280527435397947,
+        "max_gflops": null
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 4871.16,
+        "avg_us": 3.866,
+        "share_pct": 1.4152344123267249,
+        "max_gflops": null
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 277.7200000000001,
+        "avg_us": 3.9674285714285724,
+        "share_pct": 0.0806869207727478,
+        "max_gflops": null
+      }
+    ],
+    "by_signature": [
+      {
+        "name": "MUL_MAT q4_K m=11008 n=512 k=2048",
+        "dispatches": 140,
+        "total_us": 72167.1,
+        "avg_us": 515.4792857142858,
+        "share_pct": 20.96694901375114,
+        "max_gflops": 45609.4
+      },
+      {
+        "name": "MUL_MAT_VEC q4_K m=11008 n=1 k=2048",
+        "dispatches": 2380,
+        "total_us": 56195.83999999999,
+        "avg_us": 23.61169747899159,
+        "share_pct": 16.326765410622247,
+        "max_gflops": 1922.47
+      },
+      {
+        "name": "MUL_MAT q6_K m=2048 n=512 k=11008",
+        "dispatches": 34,
+        "total_us": 26515.800000000003,
+        "avg_us": 779.8764705882354,
+        "share_pct": 7.703724088384077,
+        "max_gflops": 31514.2
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 2343,
+        "total_us": 22521.229999999996,
+        "avg_us": 9.612134016218521,
+        "share_pct": 6.543168301580117,
+        "max_gflops": 910.802
+      },
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=2048",
+        "dispatches": 144,
+        "total_us": 21581.64,
+        "avg_us": 149.8725,
+        "share_pct": 6.270186075277129,
+        "max_gflops": 36546.4
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=2048 n=1 k=11008",
+        "dispatches": 596,
+        "total_us": 21511.52,
+        "avg_us": 36.09315436241611,
+        "share_pct": 6.249813877075398,
+        "max_gflops": 1278.93
+      },
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=11008",
+        "dispatches": 36,
+        "total_us": 19365.39,
+        "avg_us": 537.9275,
+        "share_pct": 5.626291547830052,
+        "max_gflops": 43196.3
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=11008",
+        "dispatches": 594,
+        "total_us": 16210.099999999995,
+        "avg_us": 27.28973063973063,
+        "share_pct": 4.709574587420129,
+        "max_gflops": 1722.47
+      },
+      {
+        "name": "MUL_MAT_VEC q6_K m=151936 n=1 k=2048",
+        "dispatches": 35,
+        "total_us": 15595.44,
+        "avg_us": 445.584,
+        "share_pct": 4.530995361141228,
+        "max_gflops": 1418.94
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,1,1,1)",
+        "dispatches": 2413,
+        "total_us": 11196.96,
+        "avg_us": 4.640265230004144,
+        "share_pct": 3.2530902506683925,
+        "max_gflops": null
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 9995.360000000006,
+        "avg_us": 7.932825396825401,
+        "share_pct": 2.9039853824538846,
+        "max_gflops": null
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,1,1),  q(128,1,16,1),  k(128,256,2,1),  v(128,256,2,1),  m(256,1,1,1)",
+        "dispatches": 1188,
+        "total_us": 8539.87,
+        "avg_us": 7.1884427609427615,
+        "share_pct": 2.48111700309508,
+        "max_gflops": 324.246
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,512,1),  q(128,512,16,1),  k(128,512,2,1),  v(128,512,2,1),  m(512,512,1,1)",
+        "dispatches": 72,
+        "total_us": 6665.2,
+        "avg_us": 92.57222222222222,
+        "share_pct": 1.9364628558782893,
+        "max_gflops": 24402.0
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 6117.8,
+        "avg_us": 4.855396825396825,
+        "share_pct": 1.777424902432365,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=256 n=1 k=2048",
+        "dispatches": 1782,
+        "total_us": 5356.120000000001,
+        "avg_us": 3.0056790123456794,
+        "share_pct": 1.5561314636660302,
+        "max_gflops": 376.091
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 5310.080000000007,
+        "avg_us": 13.580767263427129,
+        "share_pct": 1.5427553084291845,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS ROPE",
+        "dispatches": 1260,
+        "total_us": 4915.280000000001,
+        "avg_us": 3.9010158730158735,
+        "share_pct": 1.4280527435397947,
+        "max_gflops": null
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 4871.16,
+        "avg_us": 3.866,
+        "share_pct": 1.4152344123267249,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q4_K m=256 n=512 k=2048",
+        "dispatches": 108,
+        "total_us": 2823.7200000000003,
+        "avg_us": 26.145555555555557,
+        "share_pct": 0.8203848189702699,
+        "max_gflops": 21940.3
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=256 n=1 k=2048",
+        "dispatches": 594,
+        "total_us": 2397.8399999999992,
+        "avg_us": 4.036767676767676,
+        "share_pct": 0.6966524776959725,
+        "max_gflops": 268.647
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,512,1,1)",
+        "dispatches": 142,
+        "total_us": 2296.0,
+        "avg_us": 16.169014084507044,
+        "share_pct": 0.6670645617680718,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q6_K m=256 n=512 k=2048",
+        "dispatches": 36,
+        "total_us": 1469.04,
+        "avg_us": 40.806666666666665,
+        "share_pct": 0.4268051061932788,
+        "max_gflops": 14182.8
+      },
+      {
+        "name": "MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 33,
+        "total_us": 298.36,
+        "avg_us": 9.041212121212121,
+        "share_pct": 0.08668352902836321,
+        "max_gflops": 979.738
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 277.7200000000001,
+        "avg_us": 3.9674285714285724,
+        "share_pct": 0.0806869207727478,
+        "max_gflops": null
+      }
+    ],
+    "hints": []
+  }
+}

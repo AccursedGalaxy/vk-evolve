@@ -116,7 +116,7 @@ struct BenchArgs {
     gpu: Option<usize>,
 
     /// Repetitions per llama-bench test (-r)
-    #[arg(long, default_value_t = 3)]
+    #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..))]
     reps: u32,
 
     /// Delay in seconds between llama-bench tests (--delay, thermal/PSU safety)
@@ -527,10 +527,11 @@ fn run_eval_cmd(
                 println!("{}", serde_json::to_string_pretty(&m).unwrap_or_default());
             } else {
                 println!(
-                    "status={} | gpu={} | shape={} | val={} (err={}) | non_finite={} | max_err={:.3e} | median={:.2} us ({:.2} TFLOPS)",
+                    "status={} | gpu={} | shape={} | verified={} | val={} (err={}) | non_finite={} | max_err={:.3e} | median={:.2} us ({:.2} TFLOPS)",
                     if m.passed { "PASS" } else { "FAIL" },
                     m.gpu,
                     m.shape,
+                    m.verified,
                     m.validation,
                     m.val_errors,
                     m.non_finite,
@@ -583,19 +584,31 @@ fn run_sweep_cmd(
         }
     }
 
-    if as_json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&results).unwrap_or_default()
-        );
-        return ExitCode::SUCCESS;
-    }
-
     let baseline_us = results
         .first()
         .and_then(|r| r.metrics.as_ref())
         .filter(|m| m.passed)
         .map(|m| m.median_us);
+
+    if baseline_us.is_none() {
+        eprintln!("The baseline failed verification. Speedups are unavailable.");
+    }
+    let outcome = if results
+        .iter()
+        .any(|r| r.metrics.as_ref().is_some_and(|m| m.passed))
+    {
+        ExitCode::SUCCESS
+    } else {
+        eprintln!("No candidate passed verification.");
+        ExitCode::FAILURE
+    };
+    if as_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&results).unwrap_or_default()
+        );
+        return outcome;
+    }
 
     results.sort_by(|a, b| {
         let ta = a
@@ -639,7 +652,7 @@ fn run_sweep_cmd(
         }
     }
 
-    ExitCode::SUCCESS
+    outcome
 }
 
 fn run_leaderboard_cmd(action: LeaderboardAction) -> ExitCode {
@@ -787,7 +800,7 @@ fn run_bench_compare(args: BenchArgs) -> ExitCode {
             Some(dev) => Some(dev),
             None => {
                 eprintln!(
-                    "Could not map GPU '{}' to a baseline llama-bench Vulkan device via `--list-devices`. Refusing to run across all devices; check `vk-evolve doctor` or pass `--gpu <index>`.",
+                    "Expected one baseline Vulkan device named '{}'. Check llama-bench --list-devices.",
                     selected_gpu.name
                 );
                 return ExitCode::FAILURE;
@@ -801,7 +814,7 @@ fn run_bench_compare(args: BenchArgs) -> ExitCode {
             Some(dev) => Some(dev),
             None => {
                 eprintln!(
-                    "Could not map GPU '{}' to a candidate llama-bench Vulkan device via `--list-devices`. Refusing to run across all devices; check `vk-evolve doctor` or pass `--gpu <index>`.",
+                    "Expected one candidate Vulkan device named '{}'. Check llama-bench --list-devices.",
                     selected_gpu.name
                 );
                 return ExitCode::FAILURE;
@@ -828,7 +841,7 @@ fn run_bench_compare(args: BenchArgs) -> ExitCode {
         eprintln!("Step 1/2: running baseline...");
     }
 
-    let base_power_profile = bench::detect_power_profile();
+    let base_power_profile = bench::detect_power_profile(&selected_gpu);
     let base_raw = match bench::run_llama_bench_json(
         &baseline_bin,
         &model_path,
@@ -865,7 +878,7 @@ fn run_bench_compare(args: BenchArgs) -> ExitCode {
         eprintln!("Step 2/2: running candidate...");
     }
 
-    let cand_power_profile = bench::detect_power_profile();
+    let cand_power_profile = bench::detect_power_profile(&selected_gpu);
     let cand_raw = match bench::run_llama_bench_json(
         candidate_bin,
         &model_path,
@@ -1110,7 +1123,7 @@ fn run_bench(args: BenchArgs) -> ExitCode {
                 Some(dev) => Some(dev),
                 None => {
                     eprintln!(
-                        "Could not map GPU '{}' to a llama-bench Vulkan device via `--list-devices`. Refusing to run across all devices; check `vk-evolve doctor` or pass `--gpu <index>`.",
+                        "Expected one Vulkan device named '{}'. Check llama-bench --list-devices.",
                         selected_gpu.name
                     );
                     return ExitCode::FAILURE;
@@ -1149,7 +1162,7 @@ fn run_bench(args: BenchArgs) -> ExitCode {
             }
         };
 
-        let power_profile = bench::detect_power_profile();
+        let power_profile = bench::detect_power_profile(&selected_gpu);
         let summary =
             match bench::parse_llama_bench_json(&raw_json, "vk-evolve-bench", power_profile) {
                 Ok(s) => s,

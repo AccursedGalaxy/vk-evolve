@@ -47,9 +47,6 @@ struct Config {
     uint32_t warmup = 5;
     uint32_t iters = 25;
     uint32_t seed = 42;
-    bool verify = true;
-    bool validate = false;
-    bool require_validation = false;
     float max_abs_tol = 2e-3f;
     float max_rmse_tol = 5e-4f;
     std::string ref_cache_dir;
@@ -297,9 +294,7 @@ Config parse_args(int argc, char **argv) {
         else if (a == "--warmup") cfg.warmup = next_u32();
         else if (a == "--iters") cfg.iters = next_u32();
         else if (a == "--seed") cfg.seed = next_u32();
-        else if (a == "--no-verify") cfg.verify = false;
-        else if (a == "--validate") cfg.validate = true;
-        else if (a == "--require-validation") { cfg.validate = true; cfg.require_validation = true; }
+        else if (a == "--validate" || a == "--require-validation") continue;
         else if (a == "--ref-cache-dir") cfg.ref_cache_dir = next_str();
         else if (a[0] != '-' && cfg.spv_path.empty()) cfg.spv_path = a;
         else {
@@ -320,8 +315,7 @@ int main(int argc, char **argv) {
     Config cfg = parse_args(argc, argv);
     auto spv = read_spv(cfg.spv_path);
 
-    bool use_validation = cfg.validate && has_validation_layer();
-    if (cfg.require_validation && !use_validation) {
+    if (!has_validation_layer()) {
         std::fprintf(stderr, "ERROR: VK_LAYER_KHRONOS_validation requested but not installed.\n");
         return 1;
     }
@@ -330,37 +324,36 @@ int main(int argc, char **argv) {
     app.pApplicationName = "vk-evolve-fa-bench";
     app.apiVersion = VK_API_VERSION_1_3;
 
-    std::vector<const char *> layers;
-    std::vector<const char *> inst_exts;
-    if (use_validation) {
-        layers.push_back("VK_LAYER_KHRONOS_validation");
-        inst_exts.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-    }
+    const char *layer = "VK_LAYER_KHRONOS_validation";
+    const char *extension = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
 
     VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ici.pApplicationInfo = &app;
-    ici.enabledLayerCount = uint32_t(layers.size());
-    ici.ppEnabledLayerNames = layers.data();
-    ici.enabledExtensionCount = uint32_t(inst_exts.size());
-    ici.ppEnabledExtensionNames = inst_exts.data();
+    ici.enabledLayerCount = 1;
+    ici.ppEnabledLayerNames = &layer;
+    ici.enabledExtensionCount = 1;
+    ici.ppEnabledExtensionNames = &extension;
 
     VkInstance instance = VK_NULL_HANDLE;
     VK_CHECK(vkCreateInstance(&ici, nullptr, &instance));
 
     VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
-    if (use_validation) {
+    {
         auto create_fn = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
             vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT"));
-        if (create_fn) {
-            VkDebugUtilsMessengerCreateInfoEXT dci{
-                VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
-            dci.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT |
-                                  VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
-            dci.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-                              VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT;
-            dci.pfnUserCallback = debug_callback;
-            VK_CHECK(create_fn(instance, &dci, nullptr, &messenger));
+        if (!create_fn) {
+            std::fprintf(stderr, "Cannot monitor Vulkan validation errors.\n");
+            vkDestroyInstance(instance, nullptr);
+            return 1;
         }
+        VkDebugUtilsMessengerCreateInfoEXT dci{
+            VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
+        dci.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT |
+                              VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
+        dci.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                          VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT;
+        dci.pfnUserCallback = debug_callback;
+        VK_CHECK(create_fn(instance, &dci, nullptr, &messenger));
     }
 
     uint32_t dev_count = 0;
@@ -702,7 +695,7 @@ int main(int argc, char **argv) {
     double rmse = 0.0;
     uint32_t non_finite = 0;
 
-    if (cfg.verify) {
+    {
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         VK_CHECK(vkBeginCommandBuffer(cmd, &bi));
@@ -736,7 +729,7 @@ int main(int argc, char **argv) {
                 rf.seekg(0, std::ios::beg);
                 ref.resize(o_elems);
                 rf.read(reinterpret_cast<char *>(ref.data()), std::streamsize(o_bytes));
-                loaded_cache = true;
+                loaded_cache = bool(rf);
             }
         }
         if (!loaded_cache) {
@@ -749,7 +742,7 @@ int main(int argc, char **argv) {
 
         double sq_sum = 0.0;
         for (size_t i = 0; i < o_elems; ++i) {
-            if (!std::isfinite(h_o[i])) {
+            if (!std::isfinite(h_o[i]) || !std::isfinite(ref[i])) {
                 ++non_finite;
                 continue;
             }
@@ -758,7 +751,8 @@ int main(int argc, char **argv) {
             sq_sum += double(diff) * double(diff);
         }
         rmse = std::sqrt(sq_sum / double(o_elems));
-        if (non_finite > 0 || max_abs_err > cfg.max_abs_tol || rmse > cfg.max_rmse_tol) {
+        if (non_finite > 0 || max_abs_err > cfg.max_abs_tol || !std::isfinite(rmse) ||
+            rmse > cfg.max_rmse_tol || g_validation_errors != 0) {
             pass = false;
         }
     }
@@ -777,14 +771,6 @@ int main(int argc, char **argv) {
                              double(cfg.hsk + cfg.hsv);
         tflops = flops / (median_us * 1e6);
     }
-
-    std::printf(
-        "status=%s gpu=\"%s\" shape=%ux%ux%ux%u validation=%s val_errors=%u "
-        "non_finite=%u max_abs_err=%.6g rmse=%.6g median_us=%.2f min_us=%.2f "
-        "max_us=%.2f tflops=%.3f\n",
-        pass ? "PASS" : "FAIL", props.deviceName, cfg.hsk, cfg.nh, cfg.n, cfg.kv,
-        use_validation ? "on" : "unavailable", g_validation_errors, non_finite, max_abs_err,
-        rmse, median_us, min_us, max_us, tflops);
 
     vkDestroyQueryPool(device, qpool, nullptr);
     vkDestroyPipeline(device, pipeline, nullptr);
@@ -806,5 +792,12 @@ int main(int argc, char **argv) {
     }
     vkDestroyInstance(instance, nullptr);
 
+    pass = pass && g_validation_errors == 0 && min_us > 0 && std::isfinite(tflops) && tflops > 0;
+    std::printf(
+        "status=%s gpu=\"%s\" shape=%ux%ux%ux%u validation=on verified=1 val_errors=%u "
+        "non_finite=%u max_abs_err=%.6g rmse=%.6g median_us=%.2f min_us=%.2f "
+        "max_us=%.2f tflops=%.3f\n",
+        pass ? "PASS" : "FAIL", props.deviceName, cfg.hsk, cfg.nh, cfg.n, cfg.kv,
+        g_validation_errors, non_finite, max_abs_err, rmse, median_us, min_us, max_us, tflops);
     return pass ? 0 : 1;
 }

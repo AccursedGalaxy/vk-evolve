@@ -8,6 +8,7 @@ pub struct EvalMetrics {
     pub gpu: String,
     pub shape: String,
     pub validation: String,
+    pub verified: bool,
     pub val_errors: u32,
     pub non_finite: u32,
     pub max_abs_err: f64,
@@ -47,13 +48,27 @@ pub fn parse_fa_bench_output(output: &str) -> Option<EvalMetrics> {
     let max_us: f64 = extract_token(line, "max_us=")?.parse().ok()?;
     let tflops: f64 = extract_token(line, "tflops=")?.parse().ok()?;
 
-    let passed = status == "PASS" && val_errors == 0 && non_finite == 0 && validation == "on";
+    let verified = extract_token(line, "verified=").as_deref() == Some("1");
+    let passed = status == "PASS"
+        && verified
+        && validation == "on"
+        && val_errors == 0
+        && non_finite == 0
+        && [max_abs_err, rmse]
+            .iter()
+            .all(|v| v.is_finite() && *v >= 0.0)
+        && [min_us, median_us, max_us, tflops]
+            .iter()
+            .all(|v| v.is_finite() && *v > 0.0)
+        && min_us <= median_us
+        && median_us <= max_us;
 
     Some(EvalMetrics {
-        status,
+        status: if passed { "PASS" } else { "FAIL" }.into(),
         gpu,
         shape,
         validation,
+        verified,
         val_errors,
         non_finite,
         max_abs_err,
@@ -67,9 +82,9 @@ pub fn parse_fa_bench_output(output: &str) -> Option<EvalMetrics> {
 }
 
 fn extract_token(line: &str, key: &str) -> Option<String> {
-    let idx = line.find(key)?;
-    let rest = &line[idx + key.len()..];
-    Some(rest.split_whitespace().next()?.to_string())
+    line.split_whitespace()
+        .find_map(|s| s.strip_prefix(key))
+        .map(str::to_owned)
 }
 
 fn extract_quoted(line: &str, key: &str) -> Option<String> {
@@ -112,14 +127,21 @@ pub fn run_eval(
         String::from_utf8_lossy(&out.stderr)
     );
 
-    let metrics = parse_fa_bench_output(&combined).ok_or_else(|| {
-        format!(
-            "Harness exited with {} without a parseable status line:\n{}",
-            out.status,
-            combined.trim()
-        )
-    })?;
+    let metrics =
+        parse_fa_bench_output(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| {
+            format!(
+                "Harness exited with {} without a parseable status line:\n{}",
+                out.status,
+                combined.trim()
+            )
+        })?;
 
+    if !out.status.success() && metrics.passed {
+        return Err(format!(
+            "Harness reported PASS but exited with {}",
+            out.status
+        ));
+    }
     Ok((metrics, combined))
 }
 
@@ -187,12 +209,13 @@ pub fn default_fa_sweep_grid(shape_preset: &str) -> Vec<(String, Vec<String>)> {
 mod tests {
     use super::*;
 
+    const PASS: &str = r#"
+status=PASS gpu="AMD Radeon RX 6800 XT (RADV NAVI21)" shape=128x16x1024x1024 validation=on verified=1 val_errors=0 non_finite=0 max_abs_err=0.000162 rmse=1.4e-05 median_us=487.68 min_us=485.10 max_us=492.00 tflops=17.610
+"#;
+
     #[test]
     fn parses_pass_line() {
-        let out = r#"
-status=PASS gpu="AMD Radeon RX 6800 XT (RADV NAVI21)" shape=128x16x1024x1024 validation=on val_errors=0 non_finite=0 max_abs_err=0.000162 rmse=1.4e-05 median_us=487.68 min_us=485.10 max_us=492.00 tflops=17.610
-"#;
-        let m = parse_fa_bench_output(out).expect("should parse");
+        let m = parse_fa_bench_output(PASS).expect("should parse");
         assert!(m.passed);
         assert_eq!(m.gpu, "AMD Radeon RX 6800 XT (RADV NAVI21)");
         assert_eq!(m.shape, "128x16x1024x1024");
@@ -202,9 +225,24 @@ status=PASS gpu="AMD Radeon RX 6800 XT (RADV NAVI21)" shape=128x16x1024x1024 val
     }
 
     #[test]
-    fn rejects_validation_errors() {
-        let out = r#"status=PASS gpu="Test GPU" shape=64x20x1500x1500 validation=on val_errors=2 non_finite=0 max_abs_err=0.0001 rmse=1e-05 median_us=500.00 min_us=499.00 max_us=505.00 tflops=10.000"#;
-        let m = parse_fa_bench_output(out).expect("should parse");
-        assert!(!m.passed);
+    fn rejects_unverified_or_invalid_results() {
+        for (old, new) in [
+            ("verified=1", ""),
+            ("verified=1", "verified=0"),
+            ("verified=1", "unverified=1"),
+            ("validation=on", "validation=unavailable"),
+            ("val_errors=0", "val_errors=2"),
+            ("non_finite=0", "non_finite=1"),
+            ("1.4e-05", "NaN"),
+            ("487.68", "0"),
+            ("487.68", "inf"),
+        ] {
+            assert!(
+                !parse_fa_bench_output(&PASS.replace(old, new))
+                    .unwrap()
+                    .passed,
+                "{new}"
+            );
+        }
     }
 }

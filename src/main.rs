@@ -51,7 +51,7 @@ enum Commands {
         #[arg(long)]
         json: bool,
 
-        /// Extra arguments forwarded to fa_bench (pass after `--`)
+        /// Extra arguments for fa_bench. Use `-- --iters 0` to check correctness without timing.
         #[arg(last = true)]
         extra_args: Vec<String>,
     },
@@ -526,19 +526,22 @@ fn run_eval_cmd(
             if as_json {
                 println!("{}", serde_json::to_string_pretty(&m).unwrap_or_default());
             } else {
-                println!(
-                    "status={} | gpu={} | shape={} | verified={} | val={} (err={}) | non_finite={} | max_err={:.3e} | median={:.2} us ({:.2} TFLOPS)",
-                    if m.passed { "PASS" } else { "FAIL" },
+                print!(
+                    "status={} | gpu={} | shape={} | verified={} | val={} (err={}) | non_finite={} | max_err={:.3e}",
+                    m.status,
                     m.gpu,
                     m.shape,
                     m.verified,
                     m.validation,
                     m.val_errors,
                     m.non_finite,
-                    m.max_abs_err,
-                    m.median_us,
-                    m.tflops
+                    m.max_abs_err
                 );
+                if m.verification_only {
+                    println!(" | verification only");
+                } else {
+                    println!(" | median={:.2} us ({:.2} TFLOPS)", m.median_us, m.tflops);
+                }
             }
             if m.passed {
                 ExitCode::SUCCESS
@@ -797,12 +800,9 @@ fn run_bench_compare(args: BenchArgs) -> ExitCode {
     let need_dev_arg = args.gpu.is_some() || probe.devices.len() > 1;
     let baseline_dev_arg = if need_dev_arg {
         match bench::resolve_llama_device_arg(&baseline_bin, &selected_gpu.name) {
-            Some(dev) => Some(dev),
-            None => {
-                eprintln!(
-                    "Expected one baseline Vulkan device named '{}'. Check llama-bench --list-devices.",
-                    selected_gpu.name
-                );
+            Ok(dev) => Some(dev),
+            Err(e) => {
+                eprintln!("Baseline device selection failed. {e}");
                 return ExitCode::FAILURE;
             }
         }
@@ -811,12 +811,9 @@ fn run_bench_compare(args: BenchArgs) -> ExitCode {
     };
     let candidate_dev_arg = if need_dev_arg {
         match bench::resolve_llama_device_arg(candidate_bin, &selected_gpu.name) {
-            Some(dev) => Some(dev),
-            None => {
-                eprintln!(
-                    "Expected one candidate Vulkan device named '{}'. Check llama-bench --list-devices.",
-                    selected_gpu.name
-                );
+            Ok(dev) => Some(dev),
+            Err(e) => {
+                eprintln!("Candidate device selection failed. {e}");
                 return ExitCode::FAILURE;
             }
         }
@@ -1120,12 +1117,9 @@ fn run_bench(args: BenchArgs) -> ExitCode {
 
         let dev_arg = if args.gpu.is_some() || probe.devices.len() > 1 {
             match bench::resolve_llama_device_arg(&llama_bin, &selected_gpu.name) {
-                Some(dev) => Some(dev),
-                None => {
-                    eprintln!(
-                        "Expected one Vulkan device named '{}'. Check llama-bench --list-devices.",
-                        selected_gpu.name
-                    );
+                Ok(dev) => Some(dev),
+                Err(e) => {
+                    eprintln!("{e}");
                     return ExitCode::FAILURE;
                 }
             }

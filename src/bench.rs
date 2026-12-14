@@ -637,7 +637,7 @@ fn read_power_profile(root: &Path, gpu: &DeviceReport) -> Option<String> {
 }
 
 /// Parse `llama-bench --list-devices` output and return the `VulkanN` token matching `gpu_name`.
-pub fn parse_list_devices_match(output: &str, gpu_name: &str) -> Option<String> {
+fn parse_list_devices_match(output: &str, gpu_name: &str) -> Result<String, String> {
     let mut matches = output.lines().filter_map(|line| {
         let (id, description) = line.trim().split_once(':')?;
         id.strip_prefix("Vulkan")?.parse::<u32>().ok()?;
@@ -648,16 +648,32 @@ pub fn parse_list_devices_match(output: &str, gpu_name: &str) -> Option<String> 
             .map_or(description, |(name, _)| name);
         (!name.is_empty() && name.eq_ignore_ascii_case(gpu_name.trim())).then_some(id)
     });
-    let id = matches.next()?;
-    matches.next().is_none().then(|| id.to_string())
+    let Some(id) = matches.next() else {
+        return Err(format!(
+            "No Vulkan device named '{gpu_name}' in --list-devices."
+        ));
+    };
+    if matches.next().is_some() {
+        return Err(format!(
+            "Multiple Vulkan devices share the name '{gpu_name}'. --gpu <index> can't tell them apart. Set GGML_VK_VISIBLE_DEVICES to one index and omit --gpu."
+        ));
+    }
+    Ok(id.to_string())
 }
 
-pub fn resolve_llama_device_arg(bin: &Path, gpu_name: &str) -> Option<String> {
+pub fn resolve_llama_device_arg(bin: &Path, gpu_name: &str) -> Result<String, String> {
     let mut cmd = Command::new(bin);
     configure_llama_env(&mut cmd, bin);
-    let out = cmd.arg("--list-devices").output().ok()?;
+    let out = cmd
+        .arg("--list-devices")
+        .output()
+        .map_err(|e| format!("Could not list devices for {} ({e}).", bin.display()))?;
     if !out.status.success() {
-        return None;
+        return Err(format!(
+            "{} --list-devices failed ({}).",
+            bin.display(),
+            out.status
+        ));
     }
     let combined = format!(
         "{}\n{}",
@@ -1052,15 +1068,14 @@ Available devices:
 "#;
         assert_eq!(
             parse_list_devices_match(out, "AMD Radeon RX 7900 XTX (RADV NAVI31)").as_deref(),
-            Some("Vulkan1")
+            Ok("Vulkan1")
         );
-        assert_eq!(parse_list_devices_match(out, "NVIDIA RTX 4090"), None);
-        assert_eq!(parse_list_devices_match(out, "AMD Radeon RX 7900"), None);
+        assert!(parse_list_devices_match(out, "NVIDIA RTX 4090").is_err());
+        assert!(parse_list_devices_match(out, "AMD Radeon RX 7900").is_err());
         let duplicates = format!("{out} Vulkan2: AMD Radeon RX 7900 XTX (RADV NAVI31)");
-        assert_eq!(
-            parse_list_devices_match(&duplicates, "AMD Radeon RX 7900 XTX (RADV NAVI31)"),
-            None
-        );
+        let err = parse_list_devices_match(&duplicates, "AMD Radeon RX 7900 XTX (RADV NAVI31)")
+            .unwrap_err();
+        assert!(err.contains("--gpu <index>") && err.contains("share the name"));
     }
 
     struct TestDir(PathBuf);

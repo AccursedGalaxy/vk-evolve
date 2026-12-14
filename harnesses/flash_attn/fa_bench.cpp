@@ -792,12 +792,15 @@ int main(int argc, char **argv) {
     }
     vkDestroyInstance(instance, nullptr);
 
-    pass = pass && g_validation_errors == 0 && min_us > 0 && std::isfinite(tflops) && tflops > 0;
+    pass = pass && g_validation_errors == 0;
+    if (cfg.iters > 0) {
+        pass = pass && min_us > 0 && std::isfinite(tflops) && tflops > 0;
+    }
     std::printf(
         "status=%s gpu=\"%s\" shape=%ux%ux%ux%u validation=on verified=1 val_errors=%u "
         "non_finite=%u max_abs_err=%.6g rmse=%.6g median_us=%.2f min_us=%.2f "
-        "max_us=%.2f tflops=%.3f\n",
+        "max_us=%.2f tflops=%.3f iters=%u\n",
         pass ? "PASS" : "FAIL", props.deviceName, cfg.hsk, cfg.nh, cfg.n, cfg.kv,
-        g_validation_errors, non_finite, max_abs_err, rmse, median_us, min_us, max_us, tflops);
+        g_validation_errors, non_finite, max_abs_err, rmse, median_us, min_us, max_us, tflops, cfg.iters);
     return pass ? 0 : 1;
 }

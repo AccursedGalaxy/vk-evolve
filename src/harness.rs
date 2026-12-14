@@ -9,6 +9,7 @@ pub struct EvalMetrics {
     pub shape: String,
     pub validation: String,
     pub verified: bool,
+    pub verification_only: bool,
     pub val_errors: u32,
     pub non_finite: u32,
     pub max_abs_err: f64,
@@ -49,6 +50,15 @@ pub fn parse_fa_bench_output(output: &str) -> Option<EvalMetrics> {
     let tflops: f64 = extract_token(line, "tflops=")?.parse().ok()?;
 
     let verified = extract_token(line, "verified=").as_deref() == Some("1");
+    let verification_only = extract_token(line, "iters=").as_deref() == Some("0");
+    let timings = [min_us, median_us, max_us, tflops];
+    let timing_ok = if verification_only {
+        timings == [0.0; 4]
+    } else {
+        timings.iter().all(|v| v.is_finite() && *v > 0.0)
+            && min_us <= median_us
+            && median_us <= max_us
+    };
     let passed = status == "PASS"
         && verified
         && validation == "on"
@@ -57,11 +67,7 @@ pub fn parse_fa_bench_output(output: &str) -> Option<EvalMetrics> {
         && [max_abs_err, rmse]
             .iter()
             .all(|v| v.is_finite() && *v >= 0.0)
-        && [min_us, median_us, max_us, tflops]
-            .iter()
-            .all(|v| v.is_finite() && *v > 0.0)
-        && min_us <= median_us
-        && median_us <= max_us;
+        && timing_ok;
 
     Some(EvalMetrics {
         status: if passed { "PASS" } else { "FAIL" }.into(),
@@ -69,6 +75,7 @@ pub fn parse_fa_bench_output(output: &str) -> Option<EvalMetrics> {
         shape,
         validation,
         verified,
+        verification_only,
         val_errors,
         non_finite,
         max_abs_err,
@@ -136,6 +143,13 @@ pub fn run_eval(
             )
         })?;
 
+    let verification_only = extra_args
+        .windows(2)
+        .rfind(|pair| pair[0] == "--iters")
+        .is_some_and(|pair| pair[1].parse::<u32>() == Ok(0));
+    if metrics.verification_only != verification_only {
+        return Err("Harness timing mode disagrees with the requested iteration count.".into());
+    }
     if !out.status.success() && metrics.passed {
         return Err(format!(
             "Harness reported PASS but exited with {}",

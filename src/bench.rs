@@ -434,8 +434,8 @@ fn extract_zip(archive: &Path, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Debug, Deserialize)]
-struct RawLlamaBenchRow {
+#[derive(Debug, Deserialize, PartialEq)]
+struct RunConfig {
     #[serde(default)]
     build_commit: String,
     #[serde(default)]
@@ -456,12 +456,17 @@ struct RawLlamaBenchRow {
     n_batch: u32,
     #[serde(default)]
     n_ubatch: u32,
-    #[serde(default)]
     type_k: String,
-    #[serde(default)]
     type_v: String,
-    #[serde(default)]
     flash_attn: i32,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawLlamaBenchRow {
+    #[serde(flatten)]
+    config: RunConfig,
     #[serde(default)]
     n_prompt: u32,
     #[serde(default)]
@@ -476,7 +481,7 @@ struct RawLlamaBenchRow {
     samples_ts: Vec<f64>,
 }
 
-fn format_test_label(n_prompt: u32, n_gen: u32, n_depth: u32) -> String {
+pub(crate) fn format_test_label(n_prompt: u32, n_gen: u32, n_depth: u32) -> String {
     let base = match (n_prompt, n_gen) {
         (p, 0) if p > 0 => format!("pp{p}"),
         (0, g) if g > 0 => format!("tg{g}"),
@@ -505,13 +510,33 @@ pub fn parse_llama_bench_json(
         return Err("Empty JSON slice in llama-bench output".to_string());
     }
 
-    let rows: Vec<RawLlamaBenchRow> = serde_json::from_str(&raw[start..=end])
+    let mut rows: Vec<RawLlamaBenchRow> = serde_json::from_str(&raw[start..=end])
         .map_err(|e| format!("Failed to parse llama-bench JSON: {e}"))?;
     if rows.is_empty() {
         return Err("llama-bench JSON contained zero test rows".to_string());
     }
 
-    let first = &rows[0];
+    for row in &mut rows {
+        // llama-bench includes per-test timing fields alongside launch settings.
+        for field in ["test_time", "avg_ns", "stddev_ns", "samples_ns"] {
+            row.config.extra.remove(field);
+        }
+    }
+    let first = &rows[0].config;
+    if !matches!(first.flash_attn, 0 | 1) {
+        return Err("Select Flash Attention explicitly with -fa 0 or -fa 1.".into());
+    }
+    for (i, row) in rows.iter().enumerate() {
+        if &row.config != first {
+            return Err(format!(
+                "Row {} uses different benchmark settings. Import one configuration at a time.",
+                i + 1
+            ));
+        }
+        if row.samples_ts.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+            return Err(format!("Row {} has an invalid throughput sample.", i + 1));
+        }
+    }
     let tests: Vec<BenchTestResult> = rows
         .iter()
         .map(|r| BenchTestResult {
@@ -529,7 +554,7 @@ pub fn parse_llama_bench_json(
         })
         .collect();
 
-    Ok(LlamaBenchSummary {
+    let summary = LlamaBenchSummary {
         source: source.to_string(),
         build_commit: first.build_commit.trim().to_string(),
         build_number: first.build_number,
@@ -537,96 +562,119 @@ pub fn parse_llama_bench_json(
         model_type: first.model_type.trim().to_string(),
         model_size_bytes: first.model_size,
         model_n_params: first.model_n_params,
-        flash_attn: first.flash_attn != 0,
-        type_k: if first.type_k.is_empty() {
-            "f16".to_string()
-        } else {
-            first.type_k.clone()
-        },
-        type_v: if first.type_v.is_empty() {
-            "f16".to_string()
-        } else {
-            first.type_v.clone()
-        },
+        flash_attn: first.flash_attn == 1,
+        type_k: first.type_k.clone(),
+        type_v: first.type_v.clone(),
+        extra_settings: first.extra.clone(),
         n_batch: first.n_batch,
         n_ubatch: first.n_ubatch,
         gpu_info: (!first.gpu_info.trim().is_empty()).then(|| first.gpu_info.trim().to_string()),
         cpu_info: (!first.cpu_info.trim().is_empty()).then(|| first.cpu_info.trim().to_string()),
         power_profile,
         tests,
-    })
+    };
+    let mut errors = Vec::new();
+    crate::leaderboard::validate_run(&summary, &mut errors);
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
+    Ok(summary)
 }
 
 /// Best-effort read of Linux `amdgpu` power profile (`auto / BOOTUP_DEFAULT`, `manual / COMPUTE`, etc.).
-pub fn detect_power_profile() -> Option<String> {
+pub fn detect_power_profile(gpu: &DeviceReport) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
-        let drm = fs::read_dir("/sys/class/drm").ok()?;
-        let mut cards: Vec<PathBuf> = drm
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.file_name()
-                    .and_then(|s| s.to_str())
-                    .is_some_and(|n| n.starts_with("card") && !n.contains('-'))
-            })
-            .collect();
-        cards.sort();
-
-        for card in cards {
-            let dev = card.join("device");
-            let level_path = dev.join("power_dpm_force_performance_level");
-            let Ok(level) = fs::read_to_string(&level_path) else {
-                continue;
-            };
-            let level = level.trim().to_string();
-            let mode = fs::read_to_string(dev.join("pp_power_profile_mode"))
-                .ok()
-                .and_then(|txt| {
-                    txt.lines()
-                        .find(|l| l.contains('*'))
-                        .and_then(|l| l.split_whitespace().nth(1))
-                        .map(|s| s.trim_end_matches(['*', ':']).to_string())
-                });
-            return match mode {
-                Some(m) if !m.is_empty() => Some(format!("{level} / {m}")),
-                _ => Some(level),
-            };
-        }
-        None
+        read_power_profile(Path::new("/sys/class/drm"), gpu)
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = gpu;
         None
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn read_power_profile(root: &Path, gpu: &DeviceReport) -> Option<String> {
+    if gpu.vendor_id != 0x1002 {
+        return None;
+    }
+    let mut matched = None;
+    for entry in fs::read_dir(root).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name();
+        let Some(index) = name.to_str()?.strip_prefix("card") else {
+            continue;
+        };
+        if index.parse::<u32>().is_err() {
+            continue;
+        }
+        let dev = entry.path().join("device");
+        let pci_id = |file: &str| {
+            let value = fs::read_to_string(dev.join(file)).ok()?;
+            u32::from_str_radix(value.trim().trim_start_matches("0x"), 16).ok()
+        };
+        if pci_id("vendor") == Some(gpu.vendor_id) && pci_id("device") == Some(gpu.device_id) {
+            if matched.is_some() {
+                return None;
+            }
+            matched = Some(dev);
+        }
+    }
+    let dev = matched?;
+    let level = fs::read_to_string(dev.join("power_dpm_force_performance_level")).ok()?;
+    let level = level.trim();
+    let mode = fs::read_to_string(dev.join("pp_power_profile_mode")).ok();
+    let active = mode
+        .as_deref()
+        .and_then(|s| s.lines().find(|line| line.contains('*')))
+        .and_then(|line| line.split_whitespace().nth(1))
+        .map(|s| s.trim_end_matches(['*', ':']));
+    match active {
+        Some(m) if !m.is_empty() => Some(format!("{level} / {m}")),
+        _ => Some(level.to_owned()),
     }
 }
 
 /// Parse `llama-bench --list-devices` output and return the `VulkanN` token matching `gpu_name`.
-pub fn parse_list_devices_match(output: &str, gpu_name: &str) -> Option<String> {
-    let needle = gpu_name.trim().to_ascii_lowercase();
-    if needle.is_empty() {
-        return None;
+fn parse_list_devices_match(output: &str, gpu_name: &str) -> Result<String, String> {
+    let mut matches = output.lines().filter_map(|line| {
+        let (id, description) = line.trim().split_once(':')?;
+        id.strip_prefix("Vulkan")?.parse::<u32>().ok()?;
+        let description = description.trim();
+        let name = description
+            .rsplit_once(" (")
+            .filter(|(_, suffix)| suffix.ends_with("MiB free)"))
+            .map_or(description, |(name, _)| name);
+        (!name.is_empty() && name.eq_ignore_ascii_case(gpu_name.trim())).then_some(id)
+    });
+    let Some(id) = matches.next() else {
+        return Err(format!(
+            "No Vulkan device named '{gpu_name}' in --list-devices."
+        ));
+    };
+    if matches.next().is_some() {
+        return Err(format!(
+            "Multiple Vulkan devices share the name '{gpu_name}'. --gpu <index> can't tell them apart. Set GGML_VK_VISIBLE_DEVICES to one index and omit --gpu."
+        ));
     }
-    for line in output.lines() {
-        let trimmed = line.trim();
-        let Some((dev_id, rest)) = trimmed.split_once(':') else {
-            continue;
-        };
-        let dev_id = dev_id.trim();
-        if !dev_id.starts_with("Vulkan") {
-            continue;
-        }
-        if rest.to_ascii_lowercase().contains(&needle) {
-            return Some(dev_id.to_string());
-        }
-    }
-    None
+    Ok(id.to_string())
 }
 
-pub fn resolve_llama_device_arg(bin: &Path, gpu_name: &str) -> Option<String> {
+pub fn resolve_llama_device_arg(bin: &Path, gpu_name: &str) -> Result<String, String> {
     let mut cmd = Command::new(bin);
     configure_llama_env(&mut cmd, bin);
-    let out = cmd.arg("--list-devices").output().ok()?;
+    let out = cmd
+        .arg("--list-devices")
+        .output()
+        .map_err(|e| format!("Could not list devices for {} ({e}).", bin.display()))?;
+    if !out.status.success() {
+        return Err(format!(
+            "{} --list-devices failed ({}).",
+            bin.display(),
+            out.status
+        ));
+    }
     let combined = format!(
         "{}\n{}",
         String::from_utf8_lossy(&out.stdout),
@@ -741,8 +789,27 @@ pub fn compare_summaries(
     baseline: &LlamaBenchSummary,
     candidate: &LlamaBenchSummary,
 ) -> Result<Vec<BenchCompareRow>, String> {
-    if baseline.tests.is_empty() || candidate.tests.is_empty() {
-        return Err("Cannot compare empty benchmark results".to_string());
+    for run in [baseline, candidate] {
+        let mut errors = Vec::new();
+        crate::leaderboard::validate_run(run, &mut errors);
+        if !errors.is_empty() {
+            return Err(errors.join("\n"));
+        }
+    }
+    if baseline.model_type != candidate.model_type
+        || baseline.model_size_bytes != candidate.model_size_bytes
+        || baseline.model_n_params != candidate.model_n_params
+        || baseline.backends != candidate.backends
+        || baseline.gpu_info != candidate.gpu_info
+        || baseline.cpu_info != candidate.cpu_info
+        || baseline.flash_attn != candidate.flash_attn
+        || baseline.type_k != candidate.type_k
+        || baseline.type_v != candidate.type_v
+        || baseline.n_batch != candidate.n_batch
+        || baseline.n_ubatch != candidate.n_ubatch
+        || baseline.extra_settings != candidate.extra_settings
+    {
+        return Err("Baseline and candidate settings differ. Use the same model, hardware and benchmark options.".into());
     }
 
     let mut rows = Vec::with_capacity(baseline.tests.len());
@@ -753,17 +820,8 @@ pub fn compare_summaries(
                 b.test
             ));
         };
-        if !b.avg_ts.is_finite() || b.avg_ts <= 0.0 {
-            return Err(format!(
-                "Baseline test '{}' has non-positive or invalid avg_ts ({})",
-                b.test, b.avg_ts
-            ));
-        }
-        if !c.avg_ts.is_finite() || c.avg_ts < 0.0 {
-            return Err(format!(
-                "Candidate test '{}' has invalid avg_ts ({})",
-                c.test, c.avg_ts
-            ));
+        if b.samples != c.samples {
+            return Err(format!("Sample counts differ for {}.", b.test));
         }
         let delta_ts = c.avg_ts - b.avg_ts;
         let delta_pct = (delta_ts / b.avg_ts) * 100.0;
@@ -944,6 +1002,55 @@ ggml_vulkan: Found 1 Vulkan devices:
     }
 
     #[test]
+    fn rejects_mixed_rows_and_duplicate_shapes() {
+        let rows: serde_json::Value =
+            serde_json::from_str(&SAMPLE_JSON[SAMPLE_JSON.find('[').unwrap()..]).unwrap();
+        for field in [
+            "build_commit",
+            "model_type",
+            "type_k",
+            "gpu_info",
+            "devices",
+            "model_filename",
+            "backends",
+            "tensor_split",
+        ] {
+            let mut mixed = rows.clone();
+            mixed[1][field] = "changed".into();
+            assert!(
+                parse_llama_bench_json(&mixed.to_string(), "import", None).is_err(),
+                "{field}"
+            );
+        }
+        for field in ["flash_attn", "n_gpu_layers", "n_ubatch", "n_threads"] {
+            let mut mixed = rows.clone();
+            mixed[1][field] = 0.into();
+            assert!(
+                parse_llama_bench_json(&mixed.to_string(), "import", None).is_err(),
+                "{field}"
+            );
+        }
+        let duplicate = serde_json::json!([rows[0], rows[0]]);
+        assert!(parse_llama_bench_json(&duplicate.to_string(), "import", None).is_err());
+        let auto = SAMPLE_JSON.replace("\"flash_attn\": 1", "\"flash_attn\": -1");
+        assert!(parse_llama_bench_json(&auto, "import", None).is_err());
+    }
+
+    #[test]
+    fn accepts_different_timings_and_keeps_paths_private() {
+        let mut rows: serde_json::Value =
+            serde_json::from_str(&SAMPLE_JSON[SAMPLE_JSON.find('[').unwrap()..]).unwrap();
+        for i in 0..2 {
+            rows[i]["test_time"] = format!("time {i}").into();
+            rows[i]["avg_ns"] = (100 + i).into();
+            rows[i]["samples_ns"] = serde_json::json!([100 + i, 200, 300]);
+            rows[i]["model_filename"] = "/private/model.gguf".into();
+        }
+        let run = parse_llama_bench_json(&rows.to_string(), "import", None).unwrap();
+        assert!(!serde_json::to_string(&run).unwrap().contains("/private"));
+    }
+
+    #[test]
     fn resolves_known_release_assets() {
         assert!(llama_release_asset("linux", "x86_64").is_some());
         assert!(llama_release_asset("linux", "aarch64").is_some());
@@ -961,28 +1068,59 @@ Available devices:
 "#;
         assert_eq!(
             parse_list_devices_match(out, "AMD Radeon RX 7900 XTX (RADV NAVI31)").as_deref(),
-            Some("Vulkan1")
+            Ok("Vulkan1")
         );
-        assert_eq!(parse_list_devices_match(out, "NVIDIA RTX 4090"), None);
+        assert!(parse_list_devices_match(out, "NVIDIA RTX 4090").is_err());
+        assert!(parse_list_devices_match(out, "AMD Radeon RX 7900").is_err());
+        let duplicates = format!("{out} Vulkan2: AMD Radeon RX 7900 XTX (RADV NAVI31)");
+        let err = parse_list_devices_match(&duplicates, "AMD Radeon RX 7900 XTX (RADV NAVI31)")
+            .unwrap_err();
+        assert!(err.contains("--gpu <index>") && err.contains("share the name"));
     }
 
-    #[test]
-    fn extracts_deflated_zip_and_rejects_parent_paths() {
-        struct TestDir(PathBuf);
-        impl Drop for TestDir {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
+    struct TestDir(PathBuf);
 
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn test_dir(name: &str) -> TestDir {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
         let path =
-            std::env::temp_dir().join(format!("vk-evolve-zip-{}-{stamp}", std::process::id()));
+            std::env::temp_dir().join(format!("vk-evolve-{name}-{}-{stamp}", std::process::id()));
         fs::create_dir(&path).unwrap();
-        let dir = TestDir(path);
+        TestDir(path)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn power_profile_needs_one_matching_pci_device() {
+        let dir = test_dir("power");
+        let root = &dir.0;
+        let card = |index, id: &str, level: &str| {
+            let dev = root.join(format!("card{index}/device"));
+            fs::create_dir_all(&dev).unwrap();
+            fs::write(dev.join("vendor"), "0x1002\n").unwrap();
+            fs::write(dev.join("device"), id).unwrap();
+            fs::write(dev.join("power_dpm_force_performance_level"), level).unwrap();
+        };
+        let gpu = sample_gpu();
+        card(0, "0x1234", "auto");
+        assert_eq!(read_power_profile(root, &gpu), None);
+        card(1, "0x73bf", "manual");
+        assert_eq!(read_power_profile(root, &gpu).as_deref(), Some("manual"));
+        card(2, "0x73bf", "auto");
+        assert_eq!(read_power_profile(root, &gpu), None);
+    }
+
+    #[test]
+    fn extracts_deflated_zip_and_rejects_parent_paths() {
+        let dir = test_dir("zip");
         let root = &dir.0;
         let archive = root.join("release.zip");
         let dest = root.join("extracted");
@@ -1100,6 +1238,30 @@ Available devices:
         let mut zero_base = baseline.clone();
         zero_base.tests[0].avg_ts = 0.0;
         assert!(compare_summaries(&zero_base, &baseline).is_err());
+    }
+
+    #[test]
+    fn rejects_incomparable_or_invalid_candidates() {
+        let base = parse_llama_bench_json(SAMPLE_JSON, "compare", None).unwrap();
+        let changes: &[fn(&mut LlamaBenchSummary)] = &[
+            |r| r.tests[0].avg_ts = 0.0,
+            |r| r.tests[1].samples = 2,
+            |r| r.tests.push(r.tests[0].clone()),
+            |r| r.tests[0].stddev_ts = f64::NAN,
+            |r| r.flash_attn = false,
+            |r| r.gpu_info = None,
+            |r| r.n_batch = 1024,
+            |r| r.type_v = "q8_0".into(),
+            |r| r.model_size_bytes += 1,
+            |r| {
+                r.extra_settings.insert("n_gpu_layers".into(), 0.into());
+            },
+        ];
+        for change in changes {
+            let mut candidate = base.clone();
+            change(&mut candidate);
+            assert!(compare_summaries(&base, &candidate).is_err());
+        }
     }
 
     #[test]

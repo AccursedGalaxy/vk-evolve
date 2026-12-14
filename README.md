@@ -92,7 +92,7 @@ vk-evolve profile --log runs/perf_bench_turbo_final.log --gpu 0
 
 Each shader candidate has to compile to SPIR-V, pass Vulkan validation (`val_errors=0`) with zero NaN or Inf values, and match the FP64 CPU reference before its timing counts.
 
-`eval` and `sweep` currently target Linux with `bash`, `g++`, `glslc`, and a local `whisper.cpp` checkout at `build/whisper.cpp` (used for the `ggml-vulkan` shader include headers):
+`eval` and `sweep` require Linux, `bash`, `g++`, `glslc`, Vulkan development headers and `VK_LAYER_KHRONOS_validation`. The harness reads shader headers from a local `whisper.cpp` checkout at `build/whisper.cpp`. Use the harness from the same version as the CLI. Older harnesses omit the `verified=1` field that confirms the CPU check ran.
 
 ```bash
 # One-time setup for shader includes

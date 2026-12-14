@@ -100,17 +100,38 @@ if [ "$start_c" -ge "$MAX_START_C" ]; then
   exit 1
 fi
 
+cleanup() {
+  trap '' INT TERM HUP
+  kill -TERM -- "-$CHILD_PID" 2>/dev/null || return 0
+  sleep 1
+  kill -KILL -- "-$CHILD_PID" 2>/dev/null || true
+  # Orphaned zombies can outlive the group leader until init reaps them.
+  for ((i=0; i<20; i++)); do
+    if ! ps -eo pgid=,stat= | awk -v group="$CHILD_PID" '
+      $1 == group && $2 !~ /^Z/ { live=1 } END { exit !live }'; then
+      wait "$CHILD_PID" 2>/dev/null || true
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "Could not stop all processes in benchmark group $CHILD_PID." >&2
+  exit 1
+}
+
+# Job control puts this one command and its workers in a separate process group.
+interrupted=0
+trap 'interrupted=130' INT
+trap 'interrupted=143' TERM
+trap 'interrupted=129' HUP
+set -m
 SAFE_GPU_RUN_ACTIVE=1 "$@" &
 CHILD_PID=$!
-
-cleanup() {
-  if kill -0 "$CHILD_PID" 2>/dev/null; then
-    kill -TERM "$CHILD_PID" 2>/dev/null || true
-    sleep 1
-    kill -KILL "$CHILD_PID" 2>/dev/null || true
-  fi
-}
-trap cleanup INT TERM
+set +m
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+if [ "$interrupted" -ne 0 ]; then exit "$interrupted"; fi
 
 elapsed=0
 peak_c="$start_c"
@@ -123,27 +144,25 @@ while kill -0 "$CHILD_PID" 2>/dev/null; do
   fi
   if [ "$cur_c" -ge "$MAX_RUN_C" ]; then
     aborted="thermal limit (${cur_c}C >= ${MAX_RUN_C}C)"
-    cleanup
     break
   fi
   if [ "$elapsed" -ge "$TIMEOUT" ]; then
     aborted="timeout (${TIMEOUT}s)"
-    cleanup
     break
   fi
   sleep 1
   elapsed=$((elapsed + 1))
 done
 
-set +e
-wait "$CHILD_PID"
-rc=$?
-set -e
-
 if [ -n "$aborted" ]; then
   echo "ABORTED by safe_gpu_run.sh: $aborted (peak GPU temp: ${peak_c}C)" >&2
   exit 124
 fi
+
+rc=0
+wait "$CHILD_PID" || rc=$?
+cleanup
+trap - EXIT INT TERM HUP
 
 echo "[safe_gpu_run] rc=${rc} elapsed=${elapsed}s start=${start_c}C peak=${peak_c}C" >&2
 if [ "$COOLDOWN" -gt 0 ]; then

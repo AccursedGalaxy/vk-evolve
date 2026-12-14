@@ -4,6 +4,15 @@ Notable changes to `vk-evolve` are recorded here. This project follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+
+### Fixed
+- The Linux benchmark guard stops workers in the same process group when a run times out, overheats or gets interrupted. It also cleans up workers left behind when the parent exits.
+- Flash Attention timings require Vulkan validation and a CPU reference check. Use `eval -- --iters 0` to run both checks without timing the shader. The harness no longer accepts `--no-verify`. A sweep exits with an error if no candidate passes.
+- Benchmark imports reject mixed settings and duplicate tests. A/B comparisons check that both builds used matching settings and sample counts. The leaderboard rejects mislabeled tests.
+- On systems with multiple GPUs, `bench` rejects ambiguous device names. Linux power profiles appear only when one AMD card matches the selected GPU's PCI vendor and device IDs.
+- Windows downloads use `zip` 9.7.3. The extraction test covers compressed files and paths that would escape the destination folder.
+
 ## [0.2.0] - 2026-12-10
 
 All measured numbers below are from a single AMD Radeon RX 6800 XT on Mesa RADV.

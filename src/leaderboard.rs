@@ -121,6 +121,9 @@ pub struct BenchTestResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LlamaBenchSummary {
+    // Compare launch settings locally. They can include private model paths.
+    #[serde(skip)]
+    pub extra_settings: serde_json::Map<String, serde_json::Value>,
     pub source: String,
     pub build_commit: String,
     pub build_number: u64,
@@ -352,7 +355,7 @@ fn validate_device_report(gpu: &DeviceReport, errors: &mut Vec<String>) {
     }
 }
 
-fn validate_bench_summary(workload: &str, bench: &LlamaBenchSummary, errors: &mut Vec<String>) {
+pub(crate) fn validate_run(bench: &LlamaBenchSummary, errors: &mut Vec<String>) {
     if bench.build_commit.trim().is_empty() {
         errors.push("bench.build_commit must not be empty".to_string());
     } else if has_table_control_chars(&bench.build_commit) {
@@ -370,9 +373,14 @@ fn validate_bench_summary(workload: &str, bench: &LlamaBenchSummary, errors: &mu
     if bench.tests.is_empty() {
         errors.push("bench.tests must not be empty".to_string());
     }
+    let mut seen = std::collections::HashSet::new();
     for (idx, t) in bench.tests.iter().enumerate() {
-        if t.test.trim().is_empty() {
-            errors.push(format!("bench.tests[{idx}].test must not be empty"));
+        let label = crate::bench::format_test_label(t.n_prompt, t.n_gen, t.n_depth);
+        if t.test != label {
+            errors.push(format!("bench.tests[{idx}].test must be '{label}'"));
+        }
+        if !seen.insert((t.n_prompt, t.n_gen, t.n_depth)) {
+            errors.push(format!("Duplicate benchmark test '{label}'"));
         }
         if t.n_prompt == 0 && t.n_gen == 0 {
             errors.push(format!(
@@ -393,7 +401,10 @@ fn validate_bench_summary(workload: &str, bench: &LlamaBenchSummary, errors: &mu
             errors.push(format!("bench.tests[{idx}].samples must be > 0"));
         }
     }
+}
 
+fn validate_bench_summary(workload: &str, bench: &LlamaBenchSummary, errors: &mut Vec<String>) {
+    validate_run(bench, errors);
     if workload == STANDARD_BENCH_WORKLOAD {
         let model_lower = bench.model_type.to_ascii_lowercase();
         if bench.model_n_params != STANDARD_MODEL_N_PARAMS
@@ -797,6 +808,7 @@ mod tests {
             gpu_name: Some("AMD Radeon RX 7900 XTX (RADV NAVI31)".to_string()),
             driver: Some("Mesa 26.2.5".to_string()),
             bench: Some(LlamaBenchSummary {
+                extra_settings: Default::default(),
                 source: "llama-bench-import".to_string(),
                 build_commit: "efa8709".to_string(),
                 build_number: 13132,
@@ -891,6 +903,17 @@ mod tests {
         bench_entry.bench.as_mut().unwrap().backends = "CUDA".to_string();
         let errs = validate_entry(&bench_entry);
         assert!(errs.iter().any(|e| e.contains("must include Vulkan")));
+    }
+
+    #[test]
+    fn rejects_duplicate_shapes_and_mislabeled_tests() {
+        let mut entry = sample_v2_import_entry();
+        let tests = &mut entry.bench.as_mut().unwrap().tests;
+        tests.push(tests[0].clone());
+        tests[1].test = "other".into();
+        let errors = validate_entry(&entry);
+        assert!(errors.iter().any(|e| e.contains("Duplicate")));
+        assert!(errors.iter().any(|e| e.contains("pp2048")));
     }
 
     #[test]

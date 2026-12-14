@@ -86,3 +86,7 @@ jobs:
 
       - name: Build & test vk-evolve
         run: cargo test --locked
+
+      - name: Test benchmark cleanup with sleeping workers
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 tests/test_gpu_guard.py

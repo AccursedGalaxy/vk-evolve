@@ -44,4 +44,4 @@ glslc -fshader-stage=compute --target-env=vulkan1.2 \
   -DDOT2_F16=1 \
   "$SHADER" -o "$SPV"
 
-exec "$BIN" "$SPV" --validate --ref-cache-dir "$BUILD_DIR" "$@"
+exec "$BIN" "$SPV" --require-validation --ref-cache-dir "$BUILD_DIR" "$@"

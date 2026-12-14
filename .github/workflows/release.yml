@@ -77,7 +77,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          awk -v version="[${GITHUB_REF_NAME#v}]" '
+            $1 == "##" { if (found) exit; found = ($2 == version); next }
+            found && (started || NF) { print; started = 1 }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
-            --generate-notes \
+            --notes-file notes.md \
             artifacts/*

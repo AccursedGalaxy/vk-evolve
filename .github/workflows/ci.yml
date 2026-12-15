@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   commit-hygiene:
-    name: Commit & Attribution Check
+    name: Commit Format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,22 +21,16 @@ jobs:
       - name: Validate commit messages
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          ACTOR: ${{ github.actor }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             BASE="${{ github.event.pull_request.base.sha }}"
             HEAD="${{ github.event.pull_request.head.sha }}"
             COMMITS="$(git rev-list "${BASE}..${HEAD}")"
-            AUTHOR="${PR_AUTHOR:-$ACTOR}"
-            if [ "$AUTHOR" != "AccursedGalaxy" ]; then
-              changed_files="$(git diff --name-only "${BASE}...${HEAD}")"
-              non_lb="$(printf '%s\n' "$changed_files" | grep -v '^results/leaderboard/' || true)"
-              if [ -n "$changed_files" ] && [ -z "$non_lb" ]; then
-                echo "Skipping per-commit message check for external leaderboard-only PR (squash-merged with Conventional Commit title)."
-                exit 0
-              fi
-              export SKIP_ATTRIBUTION_CHECK=1
+            changed_files="$(git diff --name-only "${BASE}...${HEAD}")"
+            non_lb="$(printf '%s\n' "$changed_files" | grep -v '^results/leaderboard/' || true)"
+            if [ -n "$changed_files" ] && [ -z "$non_lb" ]; then
+              echo "Skipping per-commit message check for leaderboard-only PR (squash-merged with Conventional Commit title)."
+              exit 0
             fi
           else
             COMMITS="HEAD"

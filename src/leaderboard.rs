@@ -604,7 +604,7 @@ fn context_change(bench: &LlamaBenchSummary, prompt: u32, generation: u32) -> St
     if !change.is_finite() {
         return "-".into();
     }
-    format!("{:.2} ({change:+.1}%)", deep.avg_ts)
+    format!("{:.2} ({change:+.1}%, n={})", deep.avg_ts, deep.samples)
 }
 
 fn format_ts(val: Option<f64>) -> String {
@@ -637,7 +637,7 @@ fn sanitize_cell(s: &str) -> String {
 
 fn render_context_comparison(out: &mut String, rows: &[&LoadedEntry]) {
     out.push_str("## Throughput with 4,096 tokens in context\n\n");
-    out.push_str("Throughput is in tokens per second. Percentages in parentheses show the change from an empty context on the same system. A dash means a measurement is missing or the two sample counts differ or fall below three.\n\n");
+    out.push_str("Throughput is in tokens per second. Each percentage shows the change from an empty context on the same system. `n` counts samples at each depth. A dash means a measurement is missing or the two sample counts differ or fall below three.\n\n");
     out.push_str("| GPU | 512 prompt tokens | 2,048 prompt tokens | 128 generated tokens | Largest share of profiled GPU time |\n");
     out.push_str("| --- | ---: | ---: | ---: | --- |\n");
     for item in rows {
@@ -1029,9 +1029,9 @@ mod tests {
         deep.avg_ts = 125.0;
         bench.tests[0].avg_ts = 100.0;
         bench.tests.insert(0, deep);
-        assert_eq!(context_change(&bench, 512, 0), "125.00 (+25.0%)");
+        assert_eq!(context_change(&bench, 512, 0), "125.00 (+25.0%, n=3)");
         assert_eq!(context_change(&bench, 2048, 0), "-");
-        assert_eq!(context_change(&bench, 0, 128), "221.00 (-9.9%)");
+        assert_eq!(context_change(&bench, 0, 128), "221.00 (-9.9%, n=3)");
 
         bench.tests[0].samples = 4;
         assert_eq!(context_change(&bench, 512, 0), "-");
@@ -1052,7 +1052,7 @@ mod tests {
         };
 
         let md = render_readme(&[profile_only, bench_import]);
-        assert!(md.contains("| - | - | 221.00 (-9.9%) | No profile |"));
+        assert!(md.contains("| - | - | 221.00 (-9.9%, n=3) | No profile |"));
         assert!(!md.contains("[AMD Radeon RX 6800 XT (RADV NAVI21)]"));
         assert!(md.contains("| AMD Radeon RX 7900 XTX (RADV NAVI31) | Mesa 26.2.5 / Linux | - | - | 5200.50 | 4800.00 | 245.30 | 221.00 | `efa8709` | [rx7900xtx-llama.json](rx7900xtx-llama.json) |"));
         assert!(md.contains("| AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` | 100.00 | `MUL_MAT` (70.0%), `FLASH_ATTN_EXT` (30.0%) | [rx6800xt-whisper.json](rx6800xt-whisper.json) |"));

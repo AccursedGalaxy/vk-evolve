@@ -12,6 +12,18 @@ Standard `llama.cpp` Vulkan throughput numbers and `GGML_VK_PERF_LOGGER=1` bottl
 
 **Intel Arc B580** The [contributor](https://github.com/AccursedGalaxy/vk-evolve/issues/53) reported that ReBAR was enabled and the driver supported CoopMat. Stock `llama-bench` JSON omits both fields.
 
+## Throughput with 4,096 tokens in context
+
+Throughput is in tokens per second. Each percentage shows the change from an empty context on the same system. The sample count `n` is the same at both depths. A dash means a measurement is missing, the counts differ, or either count is below three.
+
+| GPU | 512 prompt tokens | 2,048 prompt tokens | 128 generated tokens | Largest share of profiled GPU time |
+| --- | ---: | ---: | ---: | --- |
+| [AMD Radeon RX 9070 (RADV GFX1201)](amd-rx-9070-radv-llama.json) | 5633.96 (-24.2%, n=10) | 5740.38 (-18.9%, n=10) | 181.33 (-5.0%, n=10) | `MUL_MAT` (41.8%) |
+| [AMD Radeon RX 6800 XT (RADV NAVI21)](amd-rx-6800-xt-radv-llama.json) | 2457.22 (-32.2%, n=3) | 2314.50 (-30.1%, n=3) | 156.19 (-8.1%, n=3) | `MUL_MAT` (52.3%) |
+| [Intel Arc B580](intel-arc-b580-windows-llama.json) | 4844.82 (-22.3%, n=3) | 4763.69 (-20.7%, n=3) | 122.04 (-10.1%, n=3) | No profile |
+
+Builds, drivers and clock settings can differ across systems. Small changes may reflect run-to-run variation. The operation shares come from separate profiling runs and cannot explain the change at 4,096 tokens on their own.
+
 ## Bottleneck profiles (`GGML_VK_PERF_LOGGER=1`)
 
 | GPU | Driver / OS | ReBAR | CoopMat | Workload | Total GPU ms | Top bottleneck | File |

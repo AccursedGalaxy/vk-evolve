@@ -478,6 +478,8 @@ struct RawLlamaBenchRow {
     #[serde(default)]
     stddev_ts: f64,
     #[serde(default)]
+    samples_ns: Option<Vec<u64>>,
+    #[serde(default)]
     samples_ts: Vec<f64>,
 }
 
@@ -518,7 +520,7 @@ pub fn parse_llama_bench_json(
 
     for row in &mut rows {
         // llama-bench includes per-test timing fields alongside launch settings.
-        for field in ["test_time", "avg_ns", "stddev_ns", "samples_ns"] {
+        for field in ["test_time", "avg_ns", "stddev_ns"] {
             row.config.extra.remove(field);
         }
     }
@@ -535,6 +537,28 @@ pub fn parse_llama_bench_json(
         }
         if row.samples_ts.iter().any(|s| !s.is_finite() || *s <= 0.0) {
             return Err(format!("Row {} has an invalid throughput sample.", i + 1));
+        }
+        if let Some(times) = &row.samples_ns
+            && times.len() != row.samples_ts.len()
+        {
+            return Err(format!(
+                "Row {} has {} timing samples and {} throughput samples.",
+                i + 1,
+                times.len(),
+                row.samples_ts.len()
+            ));
+        }
+        if !row.samples_ts.is_empty() {
+            // Stock llama-bench rounds individual samples to six significant digits.
+            let tolerance = row.avg_ts.abs() * 0.000005;
+            if row.samples_ts.iter().all(|s| *s < row.avg_ts - tolerance)
+                || row.samples_ts.iter().all(|s| *s > row.avg_ts + tolerance)
+            {
+                return Err(format!(
+                    "Row {} reports an average outside its throughput sample range.",
+                    i + 1
+                ));
+            }
         }
     }
     let tests: Vec<BenchTestResult> = rows
@@ -1034,6 +1058,29 @@ ggml_vulkan: Found 1 Vulkan devices:
         assert!(parse_llama_bench_json(&duplicate.to_string(), "import", None).is_err());
         let auto = SAMPLE_JSON.replace("\"flash_attn\": 1", "\"flash_attn\": -1");
         assert!(parse_llama_bench_json(&auto, "import", None).is_err());
+    }
+
+    #[test]
+    fn checks_stock_sample_counts_and_rounded_throughput() {
+        let mut rows: serde_json::Value =
+            serde_json::from_str(&SAMPLE_JSON[SAMPLE_JSON.find('[').unwrap()..]).unwrap();
+        rows[0]["samples_ns"] = serde_json::json!([82483000, 81993500, 81934400]);
+        rows[0]["samples_ts"] = serde_json::json!([6207.34, 6244.4, 6248.9]);
+        rows[0]["avg_ts"] = 6233.546225.into();
+        let parse = |rows: &serde_json::Value| {
+            parse_llama_bench_json(&rows.to_string(), "llama-bench-import", None)
+        };
+        assert_eq!(parse(&rows).unwrap().tests[0].samples, 3);
+
+        rows[0]["samples_ns"] = serde_json::json!([82483000]);
+        assert!(parse(&rows).unwrap_err().contains("timing samples"));
+        rows[0]["samples_ts"] = serde_json::json!([6207.34]);
+        rows[0]["avg_ts"] = 6207.3437.into();
+        assert!(parse(&rows).is_ok());
+        for avg in [6100.0, 6300.0] {
+            rows[0]["avg_ts"] = avg.into();
+            assert!(parse(&rows).unwrap_err().contains("sample range"));
+        }
     }
 
     #[test]

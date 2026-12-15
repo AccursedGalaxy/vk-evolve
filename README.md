@@ -107,6 +107,8 @@ vk-evolve sweep --shape llama128 --cooldown 2
 
 ## Community GPU leaderboard
 
+With [4,096 tokens already in context](results/leaderboard/README.md#throughput-with-4096-tokens-in-context), prompt throughput for 2,048 tokens was 19% to 30% lower than with an empty context. Generation throughput fell by 5% to 10%. The RX 9070 results used 10 samples per test at each depth. The RX 6800 XT and Arc B580 results used three each. Matrix multiplication took the largest share of GPU time in both AMD profiles. The Arc submission included throughput only.
+
 If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix Halo, or Intel Arc GPU, run stock `llama-bench` (or `vk-evolve bench`) and submit the JSON through the [Benchmark Submission issue form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) or a PR in [`results/leaderboard/`](results/leaderboard/README.md).
 
 ## Guides and agent index

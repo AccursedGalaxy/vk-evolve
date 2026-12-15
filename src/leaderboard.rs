@@ -637,7 +637,7 @@ fn sanitize_cell(s: &str) -> String {
 
 fn render_context_comparison(out: &mut String, rows: &[&LoadedEntry]) {
     out.push_str("## Throughput with 4,096 tokens in context\n\n");
-    out.push_str("Throughput is in tokens per second. Each percentage shows the change from an empty context on the same system. `n` counts samples at each depth. A dash means a measurement is missing or the two sample counts differ or fall below three.\n\n");
+    out.push_str("Throughput is in tokens per second. Each percentage shows the change from an empty context on the same system. The sample count `n` is the same at both depths. A dash means a measurement is missing, the counts differ, or either count is below three.\n\n");
     out.push_str("| GPU | 512 prompt tokens | 2,048 prompt tokens | 128 generated tokens | Largest share of profiled GPU time |\n");
     out.push_str("| --- | ---: | ---: | ---: | --- |\n");
     for item in rows {

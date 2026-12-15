@@ -158,6 +158,8 @@ pub struct LeaderboardEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bench: Option<LlamaBenchSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<ProfileSummary>,
@@ -305,6 +307,15 @@ pub fn validate_entry(entry: &LeaderboardEntry) -> Vec<String> {
                 }
             }
             _ => errors.push("driver is required when gpu metadata is omitted".to_string()),
+        }
+    }
+
+    if let Some(note) = &entry.hardware_note {
+        if entry.bench.is_none() || entry.gpu.is_some() {
+            errors.push("hardware_note requires an imported benchmark without GPU diagnostics".to_string());
+        }
+        if note.trim().is_empty() || has_table_control_chars(note) {
+            errors.push("hardware_note must be one nonempty line without '|' characters".to_string());
         }
     }
 
@@ -651,7 +662,7 @@ pub fn render_readme(entries: &[LoadedEntry]) -> String {
     } else {
         out.push_str("| GPU | Driver / OS | ReBAR | CoopMat | `pp512` (t/s) | `pp2048` (t/s) | `tg128` (t/s) | `tg128 @ d=4096` | Build | File |\n");
         out.push_str("| --- | --- | :---: | :---: | ---: | ---: | ---: | ---: | --- | --- |\n");
-        for item in bench_rows {
+        for item in &bench_rows {
             let bench = item.entry.bench.as_ref().unwrap();
             let gpu_col = entry_gpu_name(&item.entry);
             let driver_col = entry_driver_os(&item.entry);
@@ -669,6 +680,11 @@ pub fn render_readme(entries: &[LoadedEntry]) -> String {
             ));
         }
         out.push('\n');
+        for item in bench_rows {
+            if let Some(note) = &item.entry.hardware_note {
+                out.push_str(&format!("**{}** {}\n\n", entry_gpu_name(&item.entry), sanitize_cell(note)));
+            }
+        }
     }
 
     out.push_str("## Bottleneck profiles (`GGML_VK_PERF_LOGGER=1`)\n\n");
@@ -770,6 +786,7 @@ mod tests {
             }),
             gpu_name: None,
             driver: None,
+            hardware_note: None,
             bench: None,
             profile: Some(ProfileSummary {
                 blocks: 10,
@@ -807,6 +824,7 @@ mod tests {
             gpu: None,
             gpu_name: Some("AMD Radeon RX 7900 XTX (RADV NAVI31)".to_string()),
             driver: Some("Mesa 26.2.5".to_string()),
+            hardware_note: None,
             bench: Some(LlamaBenchSummary {
                 extra_settings: Default::default(),
                 source: "llama-bench-import".to_string(),
@@ -972,6 +990,26 @@ mod tests {
         assert!(md.contains("| AMD Radeon RX 7900 XTX (RADV NAVI31) | Mesa 26.2.5 / Linux | - | - | 5200.50 | 4800.00 | 245.30 | 221.00 | `efa8709` | [rx7900xtx-llama.json](rx7900xtx-llama.json) |"));
         assert!(md.contains("| AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` | 100.00 | `MUL_MAT` (70.0%), `FLASH_ATTN_EXT` (30.0%) | [rx6800xt-whisper.json](rx6800xt-whisper.json) |"));
         assert!(md.contains("Option 1: Stock `llama.cpp` (no `vk-evolve` binary needed)"));
+    }
+
+    #[test]
+    fn keeps_reported_hardware_separate_from_diagnostics() {
+        let mut entry = sample_v2_import_entry();
+        entry.gpu_name = Some("Intel Arc B580".to_string());
+        entry.hardware_note = Some("The contributor reported ReBAR enabled.".to_string());
+        assert!(validate_entry(&entry).is_empty());
+        let md = render_readme(&[LoadedEntry {
+            file_name: "b580.json".to_string(),
+            entry: entry.clone(),
+        }]);
+        assert!(md.contains("| Intel Arc B580 | Mesa 26.2.5 / Linux | - | - |"));
+        assert!(md.contains("**Intel Arc B580** The contributor reported ReBAR enabled."));
+
+        entry.gpu = sample_v1_entry().gpu;
+        assert!(validate_entry(&entry).iter().any(|e| e.contains("hardware_note")));
+        entry.gpu = None;
+        entry.hardware_note = Some("First line\nSecond line".to_string());
+        assert!(validate_entry(&entry).iter().any(|e| e.contains("hardware_note")));
     }
 
     #[test]

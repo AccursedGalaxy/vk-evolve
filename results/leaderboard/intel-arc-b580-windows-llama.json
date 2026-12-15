@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "os": "windows",
+  "arch": "x86_64",
+  "workload": "llama-qwen2.5-3b-q4_k_m",
+  "gpu_name": "Intel Arc B580",
+  "driver": "Intel Arc 32.0.101.9154",
+  "hardware_note": "The [contributor](https://github.com/AccursedGalaxy/vk-evolve/issues/53) reported that ReBAR was enabled and the driver supported CoopMat. Stock `llama-bench` JSON omits both fields.",
+  "bench": {
+    "source": "llama-bench-import",
+    "build_commit": "467be7e23",
+    "build_number": 13269,
+    "backends": "Vulkan",
+    "model_type": "qwen2 3B Q4_K - Medium",
+    "model_size_bytes": 2098976768,
+    "model_n_params": 3397103616,
+    "flash_attn": true,
+    "type_k": "f16",
+    "type_v": "f16",
+    "n_batch": 2048,
+    "n_ubatch": 512,
+    "gpu_info": "Intel(R) Arc(TM) B580 Graphics",
+    "cpu_info": "Genuine Intel(R) CPU 0000 @ 2.60GHz",
+    "tests": [
+      {
+        "test": "pp512",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 6233.546225,
+        "stddev_ts": 22.806984,
+        "samples": 3
+      },
+      {
+        "test": "pp2048",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 6005.00893,
+        "stddev_ts": 10.649864,
+        "samples": 3
+      },
+      {
+        "test": "tg128",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 135.769,
+        "stddev_ts": 0.173434,
+        "samples": 3
+      },
+      {
+        "test": "pp512@d4096",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 4844.822673,
+        "stddev_ts": 20.619868,
+        "samples": 3
+      },
+      {
+        "test": "pp2048@d4096",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 4763.689073,
+        "stddev_ts": 21.911269,
+        "samples": 3
+      },
+      {
+        "test": "tg128@d4096",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 122.043954,
+        "stddev_ts": 0.122107,
+        "samples": 3
+      }
+    ]
+  }
+}

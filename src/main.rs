@@ -33,7 +33,7 @@ enum Commands {
     },
 
     /// Run the standard llama.cpp Vulkan benchmark (or import stock llama-bench JSON)
-    Bench(BenchArgs),
+    Bench(Box<BenchArgs>),
 
     /// Profile a ggml-vulkan workload (or parse an existing GGML_VK_PERF_LOGGER=1 log)
     Profile(ProfileArgs),
@@ -158,6 +158,10 @@ struct BenchArgs {
     /// Override GPU name when importing with --from-json (defaults to gpu_info from JSON)
     #[arg(long)]
     gpu_name: Option<String>,
+
+    /// Add a contributor's hardware note below the leaderboard table
+    #[arg(long, requires = "from_json")]
+    hardware_note: Option<String>,
 
     /// Print the exported JSON entry to stdout
     #[arg(long)]
@@ -444,6 +448,7 @@ fn run_profile(args: ProfileArgs) -> ExitCode {
             gpu: selected_gpu,
             gpu_name: None,
             driver: None,
+            hardware_note: None,
             bench: None,
             profile: Some(leaderboard::trim_profile_for_export(summary.clone())),
         };
@@ -1071,6 +1076,7 @@ fn run_bench(args: BenchArgs) -> ExitCode {
             gpu: None,
             gpu_name: Some(gpu_name),
             driver: Some(driver),
+            hardware_note: args.hardware_note,
             bench: Some(summary),
             profile,
         }
@@ -1202,6 +1208,7 @@ fn run_bench(args: BenchArgs) -> ExitCode {
             gpu: Some(selected_gpu),
             gpu_name: None,
             driver: None,
+            hardware_note: None,
             bench: Some(summary),
             profile,
         }
@@ -1297,7 +1304,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
         Commands::Doctor { json } => run_doctor(json),
-        Commands::Bench(args) => run_bench(args),
+        Commands::Bench(args) => run_bench(*args),
         Commands::Profile(args) => run_profile(args),
         Commands::Eval {
             shader,

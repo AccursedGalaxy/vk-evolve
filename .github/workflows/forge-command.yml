@@ -1,0 +1,79 @@
+name: Forge command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: forge-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: >-
+      startsWith(github.event.comment.body, '/forge') &&
+      github.event.comment.user.login == 'AccursedGalaxy' &&
+      github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Build, sign and send forge_command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORGE_WEBHOOK_URL: ${{ secrets.FORGE_WEBHOOK_URL }}
+          FORGE_WEBHOOK_SECRET: ${{ secrets.FORGE_WEBHOOK_SECRET }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FORGE_WEBHOOK_URL}" ] || [ -z "${FORGE_WEBHOOK_SECRET}" ]; then
+            echo "::error::FORGE_WEBHOOK_URL or FORGE_WEBHOOK_SECRET is not set"
+            exit 1
+          fi
+          # First line only; "/forge" must be the whole first word.
+          first_line=$(printf '%s\n' "$COMMENT_BODY" | head -n1 | tr -d '\r')
+          if [[ ! "$first_line" =~ ^/forge([[:space:]]+.*)?$ ]]; then
+            echo "Not a /forge command"
+            exit 0
+          fi
+          args=$(printf '%s' "${first_line#/forge}" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+          word=${args%% *}
+          case "$word" in
+            quick|deep|review) mode=$word ;;
+            *) mode=review ;;
+          esac
+          [ -n "$args" ] || args=review
+          head_sha=""
+          base_ref=""
+          is_pr=false
+          if [ "$IS_PR" = "true" ]; then
+            is_pr=true
+            pr=$(gh api "repos/$REPO/pulls/$NUMBER")
+            head_sha=$(jq -r '.head.sha // ""' <<<"$pr")
+            base_ref=$(jq -r '.base.ref // ""' <<<"$pr")
+          fi
+          jq -cn \
+            --arg repo "$REPO" --arg actor "$ACTOR" --argjson number "$NUMBER" \
+            --argjson comment_id "$COMMENT_ID" --argjson is_pr "$is_pr" \
+            --arg mode "$mode" --arg args "$args" --arg comment_body "$COMMENT_BODY" \
+            --arg head_sha "$head_sha" --arg base_ref "$base_ref" \
+            '{event:"forge_command",repo:$repo,actor:$actor,number:$number,comment_id:$comment_id,is_pr:$is_pr,mode:$mode,args:$args,comment_body:$comment_body,head_sha:$head_sha,base_ref:$base_ref}' \
+            > payload.json
+          sig=$(openssl dgst -sha256 -hmac "$FORGE_WEBHOOK_SECRET" -hex < payload.json | awk '{print $NF}')
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --retry 3 --retry-all-errors \
+            -X POST "$FORGE_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: forge_command" \
+            -H "X-Hub-Signature-256: sha256=$sig" \
+            --data-binary @payload.json)
+          echo "Webhook answered HTTP $code (mode=$mode, number=$NUMBER)"
+          case "$code" in 2*) ;; *) exit 1 ;; esac

@@ -8,7 +8,9 @@ Standard `llama.cpp` Vulkan throughput numbers and `GGML_VK_PERF_LOGGER=1` bottl
 | --- | --- | :---: | :---: | ---: | ---: | ---: | ---: | --- | --- |
 | AMD Radeon RX 9070 (RADV GFX1201) | Mesa 26.2.4-1ubuntu1~26.04.1 / Linux | Yes | Yes | 7429.18 | 7081.51 | 190.81 | 181.33 | `efa8709` | [amd-rx-9070-radv-llama.json](amd-rx-9070-radv-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | 3625.88 | 3311.32 | 169.90 | 156.19 | `756aea708` | [amd-rx-6800-xt-radv-llama.json](amd-rx-6800-xt-radv-llama.json) |
-| Intel(R) Arc(TM) B580 Graphics | Intel Arc 32.0.101.9154 / Windows | - | - | 6233.55 | 6005.01 | 135.77 | 122.04 | `467be7e23` | [intel-arc-b580-windows-llama.json](intel-arc-b580-windows-llama.json) |
+| Intel Arc B580 | Intel Arc 32.0.101.9154 / Windows | - | - | 6233.55 | 6005.01 | 135.77 | 122.04 | `467be7e23` | [intel-arc-b580-windows-llama.json](intel-arc-b580-windows-llama.json) |
+
+**Intel Arc B580** The [contributor](https://github.com/AccursedGalaxy/vk-evolve/issues/53) reported that ReBAR was enabled and the driver supported CoopMat. Stock `llama-bench` JSON omits both fields.
 
 ## Bottleneck profiles (`GGML_VK_PERF_LOGGER=1`)
 

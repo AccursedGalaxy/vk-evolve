@@ -3,8 +3,9 @@
   "os": "windows",
   "arch": "x86_64",
   "workload": "llama-qwen2.5-3b-q4_k_m",
-  "gpu_name": "Intel(R) Arc(TM) B580 Graphics",
+  "gpu_name": "Intel Arc B580",
   "driver": "Intel Arc 32.0.101.9154",
+  "hardware_note": "The [contributor](https://github.com/AccursedGalaxy/vk-evolve/issues/53) reported that ReBAR was enabled and the driver supported CoopMat. Stock `llama-bench` JSON omits both fields.",
   "bench": {
     "source": "llama-bench-import",
     "build_commit": "467be7e23",

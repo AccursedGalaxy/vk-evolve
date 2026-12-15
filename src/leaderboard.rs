@@ -441,11 +441,7 @@ fn validate_bench_summary(workload: &str, bench: &LlamaBenchSummary, errors: &mu
             ));
         }
         for (n_prompt, n_gen, n_depth, label) in REQUIRED_STANDARD_TESTS {
-            match bench
-                .tests
-                .iter()
-                .find(|t| t.n_prompt == n_prompt && t.n_gen == n_gen && t.n_depth == n_depth)
-            {
+            match find_test(bench, n_prompt, n_gen, n_depth) {
                 None => errors.push(format!(
                     "standard workload '{STANDARD_BENCH_WORKLOAD}' is missing required test '{label}'"
                 )),
@@ -578,12 +574,37 @@ fn format_coopmat(gpu: Option<&DeviceReport>) -> &'static str {
     }
 }
 
-fn find_bench_metric(bench: &LlamaBenchSummary, n_prompt: u32, n_gen: u32, n_depth: u32) -> Option<f64> {
+fn find_test(
+    bench: &LlamaBenchSummary,
+    n_prompt: u32,
+    n_gen: u32,
+    n_depth: u32,
+) -> Option<&BenchTestResult> {
     bench
         .tests
         .iter()
         .find(|t| t.n_prompt == n_prompt && t.n_gen == n_gen && t.n_depth == n_depth)
-        .map(|t| t.avg_ts)
+}
+
+fn find_bench_metric(bench: &LlamaBenchSummary, n_prompt: u32, n_gen: u32, n_depth: u32) -> Option<f64> {
+    find_test(bench, n_prompt, n_gen, n_depth).map(|t| t.avg_ts)
+}
+
+fn context_change(bench: &LlamaBenchSummary, prompt: u32, generation: u32) -> String {
+    let (Some(empty), Some(deep)) = (
+        find_test(bench, prompt, generation, 0),
+        find_test(bench, prompt, generation, 4096),
+    ) else {
+        return "-".into();
+    };
+    if empty.samples < STANDARD_MIN_SAMPLES || empty.samples != deep.samples {
+        return "-".into();
+    }
+    let change = (deep.avg_ts / empty.avg_ts - 1.0) * 100.0;
+    if !change.is_finite() {
+        return "-".into();
+    }
+    format!("{:.2} ({change:+.1}%)", deep.avg_ts)
 }
 
 fn format_ts(val: Option<f64>) -> String {
@@ -593,7 +614,7 @@ fn format_ts(val: Option<f64>) -> String {
     }
 }
 
-fn format_top_bottlenecks(by_family: &[OpAggregate]) -> String {
+fn format_top_bottlenecks(by_family: &[OpAggregate], limit: usize) -> String {
     let mut sorted: Vec<&OpAggregate> = by_family.iter().collect();
     sorted.sort_by(|a, b| {
         b.total_us
@@ -604,7 +625,7 @@ fn format_top_bottlenecks(by_family: &[OpAggregate]) -> String {
 
     sorted
         .into_iter()
-        .take(2)
+        .take(limit)
         .map(|op| format!("`{}` ({:.1}%)", sanitize_cell(&op.name), op.share_pct))
         .collect::<Vec<_>>()
         .join(", ")
@@ -612,6 +633,29 @@ fn format_top_bottlenecks(by_family: &[OpAggregate]) -> String {
 
 fn sanitize_cell(s: &str) -> String {
     s.trim().replace('|', "/").replace(['\r', '\n'], " ")
+}
+
+fn render_context_comparison(out: &mut String, rows: &[&LoadedEntry]) {
+    out.push_str("## Throughput with 4,096 tokens in context\n\n");
+    out.push_str("Throughput is in tokens per second. Percentages in parentheses show the change from an empty context on the same system. A dash means a measurement is missing or the two sample counts differ or fall below three.\n\n");
+    out.push_str("| GPU | 512 prompt tokens | 2,048 prompt tokens | 128 generated tokens | Largest share of profiled GPU time |\n");
+    out.push_str("| --- | ---: | ---: | ---: | --- |\n");
+    for item in rows {
+        let bench = item.entry.bench.as_ref().unwrap();
+        let gpu = entry_gpu_name(&item.entry);
+        let pp512 = context_change(bench, 512, 0);
+        let pp2048 = context_change(bench, 2048, 0);
+        let tg128 = context_change(bench, 0, 128);
+        let top = item.entry.profile.as_ref().map_or_else(
+            || "No profile".to_string(),
+            |profile| format_top_bottlenecks(&profile.by_family, 1),
+        );
+        out.push_str(&format!(
+            "| [{gpu}]({}) | {pp512} | {pp2048} | {tg128} | {top} |\n",
+            item.file_name
+        ));
+    }
+    out.push_str("\nBuilds, drivers and clock settings can differ across systems. Small changes may reflect run-to-run variation. The operation shares come from separate profiling runs and cannot explain the change at 4,096 tokens on their own.\n\n");
 }
 
 pub fn render_readme(entries: &[LoadedEntry]) -> String {
@@ -680,11 +724,12 @@ pub fn render_readme(entries: &[LoadedEntry]) -> String {
             ));
         }
         out.push('\n');
-        for item in bench_rows {
+        for item in &bench_rows {
             if let Some(note) = &item.entry.hardware_note {
                 out.push_str(&format!("**{}** {}\n\n", entry_gpu_name(&item.entry), sanitize_cell(note)));
             }
         }
+        render_context_comparison(&mut out, &bench_rows);
     }
 
     out.push_str("## Bottleneck profiles (`GGML_VK_PERF_LOGGER=1`)\n\n");
@@ -701,7 +746,7 @@ pub fn render_readme(entries: &[LoadedEntry]) -> String {
             let coopmat_col = format_coopmat(item.entry.gpu.as_ref());
             let workload_col = format!("`{}`", sanitize_cell(&item.entry.workload));
             let total_ms_col = format!("{:.2}", profile.total_gpu_ms);
-            let bottleneck_col = format_top_bottlenecks(&profile.by_family);
+            let bottleneck_col = format_top_bottlenecks(&profile.by_family, 2);
             let file_col = format!("[{}]({})", item.file_name, item.file_name);
 
             out.push_str(&format!(
@@ -976,6 +1021,26 @@ mod tests {
     }
 
     #[test]
+    fn compares_only_matching_context_pairs_from_the_same_run() {
+        let mut bench = sample_v2_import_entry().bench.unwrap();
+        let mut deep = bench.tests[0].clone();
+        deep.test = "pp512@d4096".into();
+        deep.n_depth = 4096;
+        deep.avg_ts = 125.0;
+        bench.tests[0].avg_ts = 100.0;
+        bench.tests.insert(0, deep);
+        assert_eq!(context_change(&bench, 512, 0), "125.00 (+25.0%)");
+        assert_eq!(context_change(&bench, 2048, 0), "-");
+        assert_eq!(context_change(&bench, 0, 128), "221.00 (-9.9%)");
+
+        bench.tests[0].samples = 4;
+        assert_eq!(context_change(&bench, 512, 0), "-");
+        bench.tests[0].samples = 2;
+        bench.tests[1].samples = 2;
+        assert_eq!(context_change(&bench, 512, 0), "-");
+    }
+
+    #[test]
     fn renders_both_bench_and_profile_tables() {
         let profile_only = LoadedEntry {
             file_name: "rx6800xt-whisper.json".to_string(),
@@ -987,6 +1052,8 @@ mod tests {
         };
 
         let md = render_readme(&[profile_only, bench_import]);
+        assert!(md.contains("| - | - | 221.00 (-9.9%) | No profile |"));
+        assert!(!md.contains("[AMD Radeon RX 6800 XT (RADV NAVI21)]"));
         assert!(md.contains("| AMD Radeon RX 7900 XTX (RADV NAVI31) | Mesa 26.2.5 / Linux | - | - | 5200.50 | 4800.00 | 245.30 | 221.00 | `efa8709` | [rx7900xtx-llama.json](rx7900xtx-llama.json) |"));
         assert!(md.contains("| AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` | 100.00 | `MUL_MAT` (70.0%), `FLASH_ATTN_EXT` (30.0%) | [rx6800xt-whisper.json](rx6800xt-whisper.json) |"));
         assert!(md.contains("Option 1: Stock `llama.cpp` (no `vk-evolve` binary needed)"));
@@ -1017,6 +1084,8 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("results/leaderboard");
         let entries = load_and_validate_dir(&dir).expect("checked-in leaderboard should be valid");
         assert!(!entries.is_empty());
+        let readme = fs::read_to_string(dir.join("README.md")).unwrap();
+        assert_eq!(render_readme(&entries), readme.replace("\r\n", "\n"));
     }
 
     #[test]

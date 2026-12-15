@@ -97,11 +97,15 @@ fn parse_timing_line(line: &str) -> Option<(String, u64, f64, Option<f64>)> {
     let (_, after_eq) = after_x.split_once('=')?;
     let total_token = after_eq.split_whitespace().next()?;
     let total_us: f64 = total_token.parse().ok()?;
+    if total_us < 0.0 || !total_us.is_finite() {
+        return None;
+    }
 
     let gflops = after_eq
         .find('(')
         .and_then(|start| after_eq[start + 1..].split_whitespace().next())
-        .and_then(|tok| tok.parse::<f64>().ok());
+        .and_then(|tok| tok.parse::<f64>().ok())
+        .filter(|g| *g >= 0.0 && g.is_finite());
 
     Some((sig.to_string(), count, total_us, gflops))
 }
@@ -139,6 +143,7 @@ fn finalize_map(map: HashMap<String, Acc>, total_us_sum: f64) -> Vec<OpAggregate
         b.total_us
             .partial_cmp(&a.total_us)
             .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.name.cmp(&b.name))
     });
     rows
 }
@@ -198,5 +203,75 @@ Total time: 101.68 us.
         assert_eq!(summary.by_family[2].name, "ADD");
         assert_eq!(summary.by_family[2].dispatches, 42);
         assert!(!summary.hints.is_empty());
+    }
+
+    #[test]
+    fn skips_negative_or_nonfinite_timing_rows() {
+        let log = r#"
+Vulkan Timings:
+ADD: 1 x 10 us = 10 us
+BAD_NEG: 1 x -5 us = -5 us
+BAD_NAN: 1 x NaN us = NaN us
+BAD_INF: 1 x inf us = inf us
+Total time: 10 us.
+"#;
+        let summary = parse_perf_log(log);
+        assert!((summary.total_gpu_ms - 0.01).abs() < 1e-9);
+        assert_eq!(summary.by_family.len(), 1);
+        assert_eq!(summary.by_family[0].name, "ADD");
+    }
+
+    #[test]
+    fn zero_timing_is_valid() {
+        let log = r#"
+Vulkan Timings:
+ADD: 1 x 0 us = 0 us
+Total time: 0 us.
+"#;
+        let summary = parse_perf_log(log);
+        assert_eq!(summary.total_gpu_ms, 0.0);
+        assert_eq!(summary.by_family[0].dispatches, 1);
+    }
+
+    #[test]
+    fn sorts_tied_totals_by_name() {
+        let log = r#"
+Vulkan Timings:
+ZETA: 1 x 10 us = 10 us
+ALPHA y: 1 x 5 us = 5 us
+MIDDLE: 1 x 10 us = 10 us
+BETA: 1 x 20 us = 20 us
+ALPHA x: 1 x 5 us = 5 us
+Total time: 50 us.
+"#;
+        let summary = parse_perf_log(log);
+        let name = |row: OpAggregate| row.name;
+        let families: Vec<_> = summary.by_family.into_iter().map(name).collect();
+        let signatures: Vec<_> = summary.by_signature.into_iter().map(name).collect();
+        assert_eq!(families, ["BETA", "ALPHA", "MIDDLE", "ZETA"]);
+        assert_eq!(signatures, ["BETA", "MIDDLE", "ZETA", "ALPHA x", "ALPHA y"]);
+    }
+
+    #[test]
+    fn bad_gflops_is_ignored_but_timing_retained() {
+        let log = r#"
+Vulkan Timings:
+MUL_MAT q5_0: 2 x 50 us = 100 us (NaN GFLOPS/s)
+MUL_MAT q5_0: 1 x 50 us = 50 us (1000 GFLOPS/s)
+Total time: 150 us.
+"#;
+        let summary = parse_perf_log(log);
+        assert!((summary.total_gpu_ms - 0.15).abs() < 1e-9);
+        let mul = &summary.by_family[0];
+        assert_eq!(mul.dispatches, 3);
+        assert_eq!(mul.total_us, 150.0);
+        assert_eq!(mul.max_gflops, Some(1000.0));
+
+        for value in ["NaN", "inf", "-1"] {
+            let log = format!("Vulkan Timings:\nADD: 1 x 5 us = 5 us ({value} GFLOPS/s)");
+            let summary = parse_perf_log(&log);
+            assert_eq!(summary.by_family[0].total_us, 5.0);
+            assert_eq!(summary.by_family[0].max_gflops, None);
+        }
     }
 }

@@ -68,12 +68,13 @@ jobs:
             --arg head_sha "$head_sha" --arg base_ref "$base_ref" \
             '{event:"forge_command",repo:$repo,actor:$actor,number:$number,comment_id:$comment_id,is_pr:$is_pr,mode:$mode,args:$args,comment_body:$comment_body,head_sha:$head_sha,base_ref:$base_ref}' \
             > payload.json
-          sig=$(openssl dgst -sha256 -hmac "$FORGE_WEBHOOK_SECRET" -hex < payload.json | awk '{print $NF}')
+          ts=$(date +%s)
+          sig=$( { printf '%s.' "$ts"; cat payload.json; } | openssl dgst -sha256 -hmac "$FORGE_WEBHOOK_SECRET" -hex | awk '{print $NF}')
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --retry 3 --retry-all-errors \
             -X POST "$FORGE_WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             -H "X-GitHub-Event: forge_command" \
-            -H "X-Hub-Signature-256: sha256=$sig" \
+            -H "X-Forge-Signature: t=$ts,v1=$sig" \
             --data-binary @payload.json)
           echo "Webhook answered HTTP $code (mode=$mode, number=$NUMBER)"
           case "$code" in 2*) ;; *) exit 1 ;; esac

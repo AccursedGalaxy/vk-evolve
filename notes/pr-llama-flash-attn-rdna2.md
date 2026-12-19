@@ -1,4 +1,10 @@
-# Upstream PR draft: `ggml-org/llama.cpp`
+# AMD RDNA Flash Attention in `llama.cpp`
+
+[`llama.cpp` merged #34153](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19, 2026 as [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c). The final version also permits eligible AMD APUs, checks shared memory after selecting the Wave32 settings and shares the shader code that loads V.
+
+## Original submission draft
+
+The draft below predates review. Its `f16` numbers differ from the [original report](../results/llama-flash-attn-rdna2.md), which supplies the figures in the README and on the website. Both use `de96f03` as the baseline. At `pp4096`, the draft table shows +12.2% for `f16` and +11.8% for `q8_0`.
 
 Title: `vulkan: optimize scalar flash_attn for discrete AMD RDNA`
 

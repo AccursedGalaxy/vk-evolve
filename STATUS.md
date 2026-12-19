@@ -1,6 +1,7 @@
 # Status: `vk-evolve`
 
-- state: lab / Option A PR open upstream with review feedback addressed (`ggml-org/llama.cpp#34153`); Option B Whisper decoder verified (`base.en` Total 1.39x, `large-v3-turbo-q5_0` Total 1.23x); RDNA 2 `llama.cpp` quantized prefill (`mul_mmq`) rebased onto `756aea7` via `ggml_vk_amd_large_tile_supported` (`pp512` +14.6%, `pp2048` +12.6%, `pp4096` +11.5%, `Q4_K` +16.5%, `Q5_K` +30.2%, `Q6_K` +24.6%, `Q8_0` +13.4%, `IQ4_XS` +10.3%, `Q4_0` +0.2%, small-batch `n=16/32` 2.04x-2.20x; 1,597/1,597 CPU-ref tests, 0 Vulkan validation errors)
+- state: [`llama.cpp` #34153](https://github.com/ggml-org/llama.cpp/pull/34153) merged on 2026-12-19 as [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c). The [original Flash Attention benchmarks](results/llama-flash-attn-rdna2.md) measured 6% to 19% faster prompt processing on the RX 6800 XT.
+- Previous results on the RX 6800 XT include the [combined Whisper decoder tests](results/whisper-decoder-results.md) and [quantized prefill](results/llama-prefill-rdna2.md). The prefill report uses `efa8709` for end-to-end throughput and `756aea7` for the earlier operator breakdown.
 - summary: Vulkan diagnostics, profiler, and compute-shader tuner for `ggml-vulkan` on consumer GPUs (starting with AMD RDNA 2 / `gfx1030`), targeting `whisper.cpp` and `llama.cpp`.
-- next: Check the Arc B580 operation breakdown if a full profile arrives on #53. Wait for llama.cpp#34153 to merge before opening another upstream PR and for RX 7900 XTX measurements on #15 before extending the shader work.
+- next: Recheck the [RDNA 2 quantized prefill patch](results/llama-prefill-rdna2.md) against current `llama.cpp` before proposing it upstream. Check the Arc B580 operation breakdown if a full profile arrives on #53. Wait for RX 7900 XTX measurements on #15 before extending the shader work.
 - hooks: none

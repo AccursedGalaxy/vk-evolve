@@ -5,14 +5,17 @@ description: "Vulkan diagnostics, GGML_VK_PERF_LOGGER profiling guides, and hard
 
 # Vulkan shader tuning for consumer AMD & Intel GPUs
 
-Profiling notes, standalone `git apply` shader patches, and a small diagnostics CLI for ggml-vulkan. The patches are meant for upstream.
+vk-evolve provides profiling guides, shader patches and a small diagnostics CLI for `ggml-vulkan`.
+
+[`llama.cpp` merged our AMD RDNA Flash Attention optimization](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19, 2026. If your Vulkan build includes [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c), you can skip the standalone Flash Attention patch.
 
 In [independent tests on an RX 9070 (RDNA 4)](../results/llama-rdna4-ab.html), five `llama.cpp` patches passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. None showed a repeatable end-to-end speedup. Some workloads skipped the modified code paths. The tests excluded the RDNA 2 decode patch.
 
 <dl class="rows">
   <div><dt>Reference hardware</dt><dd>AMD RX 6800 XT (<code>gfx1030</code>, Mesa RADV)</dd></div>
   <div><dt>Verification bar</dt><dd>0 Vulkan validation errors · CPU-ref pass</dd></div>
-  <div><dt>Open upstream PRs</dt><dd><a href="https://github.com/ggml-org/llama.cpp/pull/34153">llama.cpp#34153</a> · <a href="https://github.com/ggml-org/whisper.cpp/pull/4244">whisper.cpp#4244</a></dd></div>
+  <div><dt>Merged upstream</dt><dd><a href="https://github.com/ggml-org/llama.cpp/pull/34153">llama.cpp #34153</a> · Flash Attention</dd></div>
+  <div><dt>Open upstream</dt><dd><a href="https://github.com/ggml-org/whisper.cpp/pull/4244">whisper.cpp #4244</a> · Decoder scaling</dd></div>
 </dl>
 
 ## Measured patches
@@ -23,8 +26,8 @@ The chart shows RX 6800 XT results on Mesa RADV. Bars use a fixed 0 to 20% scale
   <h3>llama.cpp <span>end-to-end throughput, higher is better</span></h3>
   <div class="m axis" aria-hidden="true"><span class="m-label"></span><span class="scale"><span style="left:0">0</span><span style="left:25%">5</span><span style="left:50%">10</span><span style="left:75%">15</span><span style="left:100%">20%</span></span><span></span></div>
   <div class="patch">
-    <div class="patch-head"><h4>Flash Attention</h4><span class="links"><a href="https://github.com/ggml-org/llama.cpp/pull/34153">PR #34153</a><a href="../results/llama-flash-attn-rdna2.html">Report</a><a href="../results/llama-flash-attn-rdna2.patch">Patch</a></span></div>
-    <p class="how">Wave32 scalar <code>Q_IN_REGS</code>, <code>exp2()</code>, <code>fma()</code>. <code>f16</code> and <code>q8_0</code> KV.</p>
+    <div class="patch-head"><h4>Flash Attention</h4><span class="links"><a href="https://github.com/ggml-org/llama.cpp/pull/34153">Merged #34153</a><a href="../results/llama-flash-attn-rdna2.html">Report</a><a href="../results/llama-flash-attn-rdna2.patch">Original patch</a></span></div>
+    <p class="how">We tested the original Wave32 patch against <code>de96f03</code> with Qwen2.5-3B Instruct <code>Q4_K_M</code> and <code>f16</code> or <code>q8_0</code> KV caches.</p>
     <div class="m"><span class="m-label"><code>pp2048</code></span><span class="bar" style="--lo:6.0;--hi:7.5"></span><span class="m-value">+6.0 to +7.5%</span></div>
     <div class="m"><span class="m-label"><code>pp4096</code></span><span class="bar" style="--lo:11.4;--hi:11.8"></span><span class="m-value">+11.4 to +11.8%</span></div>
     <div class="m"><span class="m-label"><code>pp8192</code></span><span class="bar" style="--lo:18.2;--hi:19.1"></span><span class="m-value">+18.2 to +19.1%</span></div>

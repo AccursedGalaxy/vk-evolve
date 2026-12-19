@@ -19,8 +19,9 @@ Benchmark submission form: https://github.com/AccursedGalaxy/vk-evolve/issues/ne
 
 All RDNA 2 runtime measurements below are from a single AMD Radeon RX 6800 XT on Mesa RADV. RDNA 3 patches are statically verified (`glslc`, `spirv-val` 0 errors) and await RX 7900 XTX hardware timing.
 
-- `llama.cpp` Flash Attention scalar Wave32 (`f16` / `q8_0` KV, +6% to +19% prompt processing on RX 6800 XT, open upstream PR `ggml-org/llama.cpp#34153`):
-  - Patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-flash-attn-rdna2.patch
+- `llama.cpp` merged [#34153](https://github.com/ggml-org/llama.cpp/pull/34153) for AMD RDNA scalar Wave32 Flash Attention. Builds containing `50e24fd` need no separate patch.
+  - The original patch improved prompt throughput by 6% to 19% on an RX 6800 XT with `f16` or `q8_0` KV caches.
+  - Original patch for `de96f03`: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-flash-attn-rdna2.patch
   - Report: https://accursedgalaxy.github.io/vk-evolve/results/llama-flash-attn-rdna2.html
 - `llama.cpp` quantized prefill (`mul_mmq`, +11.5% to +14.4% `pp512` to `pp4096` on RX 6800 XT, base `efa8709`):
   - Patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-prefill-rdna2.patch

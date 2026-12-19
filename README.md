@@ -2,6 +2,10 @@
 
 Vulkan diagnostics, bottleneck profiling, and shader tuning for `ggml-vulkan` (`whisper.cpp` and `llama.cpp`) on consumer GPUs.
 
+[`llama.cpp` merged our AMD RDNA Flash Attention optimization](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19, 2026. Vulkan builds that include [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c) already have it.
+
+In our [original RX 6800 XT benchmarks](results/llama-flash-attn-rdna2.md), prompt throughput rose **18.2% to 19.1%** for 8,192-token prompts on Qwen2.5-3B Instruct (`Q4_K_M`). Token generation was roughly unchanged.
+
 About 27% of PC GPUs are AMD Radeon or Intel Arc, alongside handhelds like the Steam Deck and ROG Ally and unified-memory APUs. On those systems, Vulkan is often the most practical backend for local inference, and the default shaders are frequently under-tuned.
 
 ## Measured results (AMD RX 6800 XT / RDNA 2, Mesa RADV)
@@ -14,7 +18,7 @@ Some RX 9070 workloads skipped the modified code paths. The tests excluded the R
 
 | Target | Optimization | Measured result | Status / proof |
 | --- | --- | --- | --- |
-| `llama.cpp` Flash Attention (`f16` / `q8_0` KV) | Wave32 scalar `Q_IN_REGS`, `exp2()`, and `fma()` | 1.76x to 2.20x `FLASH_ATTN_EXT` prefill op; +6% to +19% end-to-end prompt processing (+18% to +19% at `pp8192`); `tg128` roughly unchanged (+0.7% to -0.1%) | Open PR [`ggml-org/llama.cpp#34153`](https://github.com/ggml-org/llama.cpp/pull/34153) · [Report](results/llama-flash-attn-rdna2.md) · [Patch](results/llama-flash-attn-rdna2.patch) |
+| `llama.cpp` Flash Attention (`f16` / `q8_0` KV) | Wave32 scalar `Q_IN_REGS`, `exp2()`, and `fma()` | 1.76x to 2.20x for the `FLASH_ATTN_EXT` prefill op. End-to-end prompt throughput rose 6% to 19%. `tg128` changed by -0.1% to +0.7%. | [Merged in #34153](https://github.com/ggml-org/llama.cpp/pull/34153) · [Report](results/llama-flash-attn-rdna2.md) · [Original patch](results/llama-flash-attn-rdna2.patch) |
 | `llama.cpp` quantized prefill (`mul_mmq`) | `128x64`/`128x128` RDNA 2 tiles, bank-conflict-free LDS indexing, `Q5_K`/`Q6_K` `BK_STEP=2`, `split_k` | +14.4% `pp512`, +12.7% `pp2048`, +11.5% `pp4096` (`efa8709`); `tg128` neutral (-0.1%). Historical `756aea7` op breakdown: +16.5% `Q4_K`, +30.2% `Q5_K`, 2.04x to 2.20x small-batch `n=16/32`, `Q4_0` unchanged (+0.2%) | Verified (CPU-ref, 0 val errors) · [Report](results/llama-prefill-rdna2.md) · [Patch](results/llama-prefill-rdna2.patch) |
 | `llama.cpp` MoE prefill (`MUL_MAT_ID`) | `MUL_MAT_ID` `BK_STEP=4`, bank-conflict-free LDS indexing, `AMD_RDNA2`-only `128x64` integer-dot tile | `OLMoE-1B-7B` (`Q4_K_M`, `COMPUTE` clocks): +7.84% `pp2048` / +9.10% `pp512` (`d=0`); +5.41% `pp2048` / +4.72% `pp512` (`d=4096`); `MUL_MAT_ID` op time -12.0% (`q4_K` down -20.9%); `tg128` neutral (+0.06% / +0.02%) | Verified (CPU-ref, 0 val errors) · [Report](results/llama-moe-rdna2.md) · [Patch](results/llama-moe-rdna2.patch) |
 | `llama.cpp` token generation (`tg128`) | `AMD_RDNA2`-only `DMMV_WG_SIZE_LARGE` (`m <= 4096 && k >= 4096`) and float-dequant preference (`n == 1`, `k < 4096` or `Q4_K`) | `Q4_K_M`: +5.51% to +5.88% (`COMPUTE`), +4.96% to +5.29% (`auto`); `Q4_0`: +5.66% to +6.00% (`auto`); `Q8_0`: +1.80% to +1.89% (`auto`); `pp512` neutral (-0.44% to +0.12%) | Verified (CPU-ref, 0 val errors) · [Report](results/llama-tg128-rdna2.md) · [Patch](results/llama-tg128-rdna2.patch) |

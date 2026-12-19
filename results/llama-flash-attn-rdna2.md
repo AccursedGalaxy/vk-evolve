@@ -1,5 +1,9 @@
 # `llama.cpp` RDNA 2 `flash_attn` optimization results
 
+[`llama.cpp` merged #34153](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19, 2026. Builds containing [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c) already include the optimization.
+
+These measurements compare the original patch with `de96f03` on an RX 6800 XT. The merged code checks shared memory after selecting the Wave32 settings and also allows eligible AMD APUs to use this path. The tests below predate those changes.
+
 ## Environment
 
 - Date: 2026-12-08

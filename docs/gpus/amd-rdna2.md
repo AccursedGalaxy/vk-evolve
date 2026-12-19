@@ -1,5 +1,5 @@
 ---
-title: "AMD RDNA 2 Vulkan tuning for llama.cpp & whisper"
+title: "RDNA 2 Vulkan tuning for llama.cpp and Whisper"
 description: "Check Linux amdgpu clocks, find the Flash Attention optimization in llama.cpp and test Vulkan prefill, decode and whisper.cpp patches on AMD RDNA 2."
 target_repo: "ggml-org/llama.cpp"
 backend: "ggml-vulkan"
@@ -42,6 +42,8 @@ Every patch below passed `VK_LAYER_KHRONOS_validation` with 0 validation errors,
 | [llama-moe-rdna2.patch](../../results/llama-moe-rdna2.patch) ([report](../../results/llama-moe-rdna2.md)) | `MUL_MAT_ID` `BK_STEP=4`, strided LDS indexing, `AMD_RDNA2`-only `128x64` `mmqid` tile | `OLMoE-1B-7B Q4_K_M` (`COMPUTE` clocks): +9.10% `pp512` and +7.84% `pp2048` (`d=0`); +4.72% `pp512` and +5.41% `pp2048` (`d=4096`); `MUL_MAT_ID` op -12.0% (`q4_K` -20.9%); `tg128` neutral | Base `efa8709`. Standalone patch; does not stack directly on top of `llama-prefill-rdna2.patch` |
 | [llama-tg128-rdna2.patch](../../results/llama-tg128-rdna2.patch) ([report](../../results/llama-tg128-rdna2.md)) | `AMD_RDNA2`-only `DMMV_WG_SIZE_LARGE` (`m <= 4096 && k >= 4096`) and float-dequant preference (`n == 1`, `k < 4096` or `Q4_K`) | `Q4_K_M`: +5.51% to +5.88% (`COMPUTE`), +4.96% to +5.29% (`auto`); `Q4_0`: +5.66% to +6.00% (`auto`); `Q8_0`: +1.80% to +1.89% (`auto`); `OLMoE` `tg128`: +1.93% (`d=0`) / +1.12% (`d=4096`) | Base `efa8709`. Strictly gated to `AMD_RDNA2`; zero effect on other architectures |
 
+The [stock decode profile](../../results/llama-tg128-baseline-rdna2.md) shows where the RX 6800 XT spends time generating tokens and how memory clocks affect the results.
+
 ### Apply and test a patch on stock `llama.cpp`
 
 ```bash
@@ -56,6 +58,8 @@ cmake --build build --target llama-bench -j
 ```
 
 ## 3. Verified `whisper.cpp` decoder patches (RX 6800 XT, Mesa RADV)
+
+The [combined decoder tests](../../results/whisper-decoder-results.md) measured the patches together. Use the individual results below when choosing a single patch.
 
 Isolated measurements under locked `COMPUTE` clocks on `base.en` and `large-v3-turbo-q5_0` ([split report](../../results/whisper-decoder-split.md), [Phase 0 stock baseline](../../results/phase0-whisper-baseline.md)):
 

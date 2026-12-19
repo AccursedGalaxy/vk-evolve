@@ -62,9 +62,17 @@ defaults:
       title: "llama.cpp RDNA 2 tg128 decode results"
       description: "RX 6800 XT (RDNA 2) llama.cpp tg128 decode patch: +4.96% to +6.00% on Q4_K_M and Q4_0 and +1.80% to +1.89% on Q8_0 across COMPUTE and auto clocks."
   - scope:
+      path: "results/llama-rdna4-ab.md"
+    values:
+      title: "llama.cpp Vulkan patch tests on RX 9070"
+  - scope:
+      path: "results/llama-bf16-scalar.md"
+    values:
+      title: "Scalar BF16 matrix multiply in llama.cpp"
+  - scope:
       path: "results/phase0-whisper-baseline.md"
     values:
-      title: "Phase 0 whisper.cpp Vulkan baseline on RX 6800 XT"
+      title: "whisper.cpp Vulkan baseline on RX 6800 XT"
       description: "Phase 0 stock whisper.cpp ggml-vulkan baseline on RX 6800 XT (Mesa RADV): end-to-end timings and per-op bottleneck breakdown for base.en and large-v3-turbo."
   - scope:
       path: "results/phase2-flash-attn-results.md"

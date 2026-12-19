@@ -13,6 +13,24 @@ status: "needs-hardware-test"
 
 Most public Vulkan benchmarks for Intel Arc and AMD APUs stop at total tokens/sec and CLI flags (`--mmap 0`, `-ngl 99`, `-fa 1`). To see whether a slowdown comes from `FLASH_ATTN_EXT`, `MUL_MAT`, `MUL_MAT_VEC`, driver limits, or memory bandwidth, you need hardware capability checks alongside a `GGML_VK_PERF_LOGGER=1` per-op log.
 
+## Arc B580 on Windows
+
+The [B580 submission](https://github.com/AccursedGalaxy/vk-evolve/issues/53) measured 135.77 tokens/s at empty context and 122.04 tokens/s with 4,096 tokens in context. The [separate profile](https://github.com/AccursedGalaxy/vk-evolve/issues/53#issuecomment-7751110432) used the same Windows Vulkan build (`467be7e23`, b13269), Intel driver 32.0.101.9154 and Qwen2.5-3B-Instruct Q4_K_M.
+
+```powershell
+$env:GGML_VK_PERF_LOGGER = "1"
+llama-bench.exe -m qwen2.5-3b-instruct-q4_k_m.gguf -fa 1 -p 512 -n 32 -r 1 --delay 1 -o json 2> perf.log
+```
+
+The [leaderboard](../../results/leaderboard/README.md) includes all 35 timing blocks. For generation alone, skip both prompt blocks and the first decode block (warmup). The remaining 32 blocks total 253.73 ms of GPU time, with a median of 7.88 ms per token.
+
+| Operation | GPU time across 32 tokens | Share of decode time |
+| --- | ---: | ---: |
+| `MUL_MAT_VEC q4_K m=11008 n=1 k=2048` | 88.15 ms | 34.7% |
+| `FLASH_ATTN_EXT` | 15.02 ms | 5.9% |
+
+The Q4_K shape ran 72 times per token. Check it first when profiling this model on another B580. The percentages divide summed operation times by summed block times. This short run at empty context cannot explain the slowdown at 4,096 tokens.
+
 ## 1. Check driver capabilities and BAR1 / ReBAR limits
 
 On Intel Arc (Alchemist A770 and Battlemage B580), disabled Resizable BAR (256 MiB BAR1 aperture) or older Mesa ANV builds cause severe Vulkan slowdowns. On APUs and multi-GPU laptops, `llama.cpp` can also pick the wrong Vulkan device or hit unified-memory limits.

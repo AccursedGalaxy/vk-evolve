@@ -5,7 +5,7 @@
   "workload": "llama-qwen2.5-3b-q4_k_m",
   "gpu_name": "Intel Arc B580",
   "driver": "Intel Arc 32.0.101.9154",
-  "hardware_note": "The [contributor](https://github.com/AccursedGalaxy/vk-evolve/issues/53) reported that ReBAR was enabled and the driver supported CoopMat. Stock `llama-bench` JSON omits both fields.",
+  "hardware_note": "The [Windows profile](https://github.com/AccursedGalaxy/vk-evolve/issues/53#issuecomment-7751110432) confirms ReBAR and KHR cooperative matrices. Its 35 timing blocks include prompt processing and warmup. The [decode breakdown](../../docs/gpus/intel-arc-and-apus.md#arc-b580-on-windows) uses the 32 generated tokens.",
   "bench": {
     "source": "llama-bench-import",
     "build_commit": "467be7e23",
@@ -76,6 +76,297 @@
         "stddev_ts": 0.122107,
         "samples": 3
       }
+    ]
+  },
+  "profile": {
+    "blocks": 35,
+    "total_gpu_ms": 569.9616900000009,
+    "by_family": [
+      {
+        "name": "MUL_MAT",
+        "dispatches": 498,
+        "total_us": 200020.188,
+        "avg_us": 401.6469638554217,
+        "share_pct": 35.093619713282784,
+        "max_gflops": 52453.2
+      },
+      {
+        "name": "MUL_MAT_VEC",
+        "dispatches": 2448,
+        "total_us": 117997.88900000001,
+        "avg_us": 48.20175204248366,
+        "share_pct": 20.702775479523865,
+        "max_gflops": 1274.05
+      },
+      {
+        "name": "MUL_MAT_ADD",
+        "dispatches": 5909,
+        "total_us": 99838.89000000004,
+        "avg_us": 16.89607209341683,
+        "share_pct": 17.516772048310806,
+        "max_gflops": 1296.57
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 72178.28799999994,
+        "avg_us": 184.59920204603566,
+        "share_pct": 12.663708678385003,
+        "max_gflops": null
+      },
+      {
+        "name": "FLASH_ATTN_EXT",
+        "dispatches": 1260,
+        "total_us": 30872.08300000001,
+        "avg_us": 24.50165317460318,
+        "share_pct": 5.4165189593707534,
+        "max_gflops": 27680.2
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 17969.847999999998,
+        "avg_us": 14.261784126984125,
+        "share_pct": 3.1528168147581934,
+        "max_gflops": null
+      },
+      {
+        "name": "RMS_NORM_MUL",
+        "dispatches": 2555,
+        "total_us": 16673.001,
+        "avg_us": 6.5256363992172215,
+        "share_pct": 2.9252845046480185,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 5973.258000000001,
+        "avg_us": 4.740680952380953,
+        "share_pct": 1.048010437333076,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 4218.941,
+        "avg_us": 3.3483658730158727,
+        "share_pct": 0.7402148379481424,
+        "max_gflops": null
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 4024.39,
+        "avg_us": 3.1939603174603173,
+        "share_pct": 0.7060807893948089,
+        "max_gflops": null
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 194.91400000000002,
+        "avg_us": 2.7844857142857147,
+        "share_pct": 0.03419773704439674,
+        "max_gflops": null
+      }
+    ],
+    "by_signature": [
+      {
+        "name": "MUL_MAT_VEC q4_K m=11008 n=1 k=2048",
+        "dispatches": 2380,
+        "total_us": 91196.19099999999,
+        "avg_us": 38.31772731092437,
+        "share_pct": 16.000407150171768,
+        "max_gflops": 1274.05
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 72178.28799999994,
+        "avg_us": 184.59920204603566,
+        "share_pct": 12.663708678385003,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q4_K m=11008 n=512 k=2048",
+        "dispatches": 140,
+        "total_us": 62401.2,
+        "avg_us": 445.7228571428571,
+        "share_pct": 10.948314789367668,
+        "max_gflops": 52453.2
+      },
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=2048",
+        "dispatches": 144,
+        "total_us": 43359.22,
+        "avg_us": 301.10569444444445,
+        "share_pct": 7.6073919985744896,
+        "max_gflops": 37265.4
+      },
+      {
+        "name": "MUL_MAT q6_K m=256 n=512 k=2048",
+        "dispatches": 36,
+        "total_us": 41504.038,
+        "avg_us": 1152.8899444444444,
+        "share_pct": 7.281899595742994,
+        "max_gflops": 18362.7
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=2048 n=1 k=11008",
+        "dispatches": 596,
+        "total_us": 38344.811,
+        "avg_us": 64.3369312080537,
+        "share_pct": 6.72761199090415,
+        "max_gflops": 743.668
+      },
+      {
+        "name": "MUL_MAT q6_K m=2048 n=512 k=11008",
+        "dispatches": 34,
+        "total_us": 26501.3,
+        "avg_us": 779.4499999999999,
+        "share_pct": 4.649663383516173,
+        "max_gflops": 33371.8
+      },
+      {
+        "name": "MUL_MAT_VEC q6_K m=151936 n=1 k=2048",
+        "dispatches": 35,
+        "total_us": 26494.684999999998,
+        "avg_us": 756.991,
+        "share_pct": 4.648502779195556,
+        "max_gflops": 974.771
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,1,1),  q(128,1,16,1),  k(128,256,2,1),  v(128,256,2,1),  m(256,1,1,1)",
+        "dispatches": 1188,
+        "total_us": 25258.833,
+        "avg_us": 21.261643939393938,
+        "share_pct": 4.431672065538293,
+        "max_gflops": 166.603
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 2343,
+        "total_us": 24411.849,
+        "avg_us": 10.419056338028168,
+        "share_pct": 4.283068393596763,
+        "max_gflops": 828.12
+      },
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=11008",
+        "dispatches": 36,
+        "total_us": 23752.4,
+        "avg_us": 659.7888888888889,
+        "share_pct": 4.16736781028212,
+        "max_gflops": 35136.3
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=11008",
+        "dispatches": 594,
+        "total_us": 22115.821,
+        "avg_us": 37.23202188552189,
+        "share_pct": 3.880229388750666,
+        "max_gflops": 1296.57
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 17969.847999999998,
+        "avg_us": 14.261784126984125,
+        "share_pct": 3.1528168147581934,
+        "max_gflops": null
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,1,1,1)",
+        "dispatches": 2413,
+        "total_us": 14660.361,
+        "avg_us": 6.075574388727725,
+        "share_pct": 2.5721660345276853,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=256 n=1 k=2048",
+        "dispatches": 1782,
+        "total_us": 9573.699999999999,
+        "avg_us": 5.372446689113355,
+        "share_pct": 1.6797093853799163,
+        "max_gflops": 222.067
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 5973.258000000001,
+        "avg_us": 4.740680952380953,
+        "share_pct": 1.048010437333076,
+        "max_gflops": null
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,512,1),  q(128,512,16,1),  k(128,512,2,1),  v(128,512,2,1),  m(512,512,1,1)",
+        "dispatches": 72,
+        "total_us": 5613.25,
+        "avg_us": 77.96180555555556,
+        "share_pct": 0.9848468938324594,
+        "max_gflops": 27680.2
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=256 n=1 k=2048",
+        "dispatches": 594,
+        "total_us": 5392.709000000001,
+        "avg_us": 9.078634680134682,
+        "share_pct": 0.9461528896793032,
+        "max_gflops": 144.466
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS ROPE",
+        "dispatches": 1260,
+        "total_us": 4218.941,
+        "avg_us": 3.3483658730158727,
+        "share_pct": 0.7402148379481424,
+        "max_gflops": null
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 4024.39,
+        "avg_us": 3.1939603174603173,
+        "share_pct": 0.7060807893948089,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q4_K m=256 n=512 k=2048",
+        "dispatches": 108,
+        "total_us": 2502.0299999999997,
+        "avg_us": 23.166944444444443,
+        "share_pct": 0.438982135799337,
+        "max_gflops": 23340.3
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,512,1,1)",
+        "dispatches": 142,
+        "total_us": 2012.6399999999999,
+        "avg_us": 14.173521126760562,
+        "share_pct": 0.3531184701203333,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 33,
+        "total_us": 307.01300000000003,
+        "avg_us": 9.303424242424244,
+        "share_pct": 0.053865550156537635,
+        "max_gflops": 914.964
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 194.91400000000002,
+        "avg_us": 2.7844857142857147,
+        "share_pct": 0.03419773704439674,
+        "max_gflops": null
+      }
+    ],
+    "hints": [
+      "Unfused ADD is 12.7% of GPU time (391 dispatches); check bias and residual fusion in mul_mat_vec and norm."
     ]
   }
 }

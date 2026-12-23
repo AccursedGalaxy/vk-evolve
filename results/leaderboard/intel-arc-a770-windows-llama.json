@@ -1,0 +1,370 @@
+{
+  "schema_version": 2,
+  "os": "windows",
+  "arch": "x86_64",
+  "workload": "llama-qwen2.5-3b-q4_k_m",
+  "gpu_name": "Intel Arc A770",
+  "driver": "Intel Arc 32.0.101.9034",
+  "hardware_note": "ReBAR enabled. The driver exposes KHR cooperative matrices, but stock b13269 reports `matrix cores: none`. The profile includes warmup. In a separate d=4096 trace, `FLASH_ATTN_EXT` took 471.25 of 658.75 ms (71.5%) in the measured 512-token prompt block.",
+  "bench": {
+    "source": "llama-bench-import",
+    "build_commit": "467be7e23",
+    "build_number": 13269,
+    "backends": "Vulkan",
+    "model_type": "qwen2 3B Q4_K - Medium",
+    "model_size_bytes": 2098976768,
+    "model_n_params": 3397103616,
+    "flash_attn": true,
+    "type_k": "f16",
+    "type_v": "f16",
+    "n_batch": 2048,
+    "n_ubatch": 512,
+    "gpu_info": "Intel(R) Arc(TM) A770 Graphics",
+    "cpu_info": "Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz",
+    "tests": [
+      {
+        "test": "pp512",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 2376.145088,
+        "stddev_ts": 21.813134,
+        "samples": 3
+      },
+      {
+        "test": "pp2048",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 0,
+        "avg_ts": 1783.326585,
+        "stddev_ts": 6.302091,
+        "samples": 3
+      },
+      {
+        "test": "tg128",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 0,
+        "avg_ts": 96.621558,
+        "stddev_ts": 0.495779,
+        "samples": 3
+      },
+      {
+        "test": "pp512@d4096",
+        "n_prompt": 512,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 807.404188,
+        "stddev_ts": 9.540102,
+        "samples": 3
+      },
+      {
+        "test": "pp2048@d4096",
+        "n_prompt": 2048,
+        "n_gen": 0,
+        "n_depth": 4096,
+        "avg_ts": 708.968717,
+        "stddev_ts": 3.640159,
+        "samples": 3
+      },
+      {
+        "test": "tg128@d4096",
+        "n_prompt": 0,
+        "n_gen": 128,
+        "n_depth": 4096,
+        "avg_ts": 78.484232,
+        "stddev_ts": 0.358122,
+        "samples": 3
+      }
+    ]
+  },
+  "profile": {
+    "blocks": 35,
+    "total_gpu_ms": 1401.1855150000006,
+    "by_family": [
+      {
+        "name": "MUL_MAT",
+        "dispatches": 498,
+        "total_us": 913577.24,
+        "avg_us": 1834.4924497991967,
+        "share_pct": 65.20030575680049,
+        "max_gflops": 20380.1
+      },
+      {
+        "name": "MUL_MAT_VEC",
+        "dispatches": 2448,
+        "total_us": 138595.231,
+        "avg_us": 56.6156989379085,
+        "share_pct": 9.891283453640323,
+        "max_gflops": 1066.66
+      },
+      {
+        "name": "FLASH_ATTN_EXT",
+        "dispatches": 1260,
+        "total_us": 136093.49999999997,
+        "avg_us": 108.01071428571426,
+        "share_pct": 9.712739572532616,
+        "max_gflops": 3456.09
+      },
+      {
+        "name": "MUL_MAT_ADD",
+        "dispatches": 5909,
+        "total_us": 121037.942,
+        "avg_us": 20.483659163987138,
+        "share_pct": 8.63825244439527,
+        "max_gflops": 860.509
+      },
+      {
+        "name": "RMS_NORM_MUL",
+        "dispatches": 2555,
+        "total_us": 30519.279000000002,
+        "avg_us": 11.944923287671234,
+        "share_pct": 2.1781040892361774,
+        "max_gflops": null
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 25286.559000000012,
+        "avg_us": 20.06869761904763,
+        "share_pct": 1.8046546106351948,
+        "max_gflops": null
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 13980.285000000014,
+        "avg_us": 35.7552046035806,
+        "share_pct": 0.9977468972051148,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 7493.314,
+        "avg_us": 5.947074603174603,
+        "share_pct": 0.5347838612219736,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 7381.885,
+        "avg_us": 5.858638888888889,
+        "share_pct": 0.526831381068052,
+        "max_gflops": null
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 6934.327000000001,
+        "avg_us": 5.503434126984128,
+        "share_pct": 0.4948900003437445,
+        "max_gflops": null
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 285.953,
+        "avg_us": 4.085042857142857,
+        "share_pct": 0.020407932921002247,
+        "max_gflops": null
+      }
+    ],
+    "by_signature": [
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=2048",
+        "dispatches": 144,
+        "total_us": 605733.2,
+        "avg_us": 4206.480555555555,
+        "share_pct": 43.23005009083324,
+        "max_gflops": 17510.1
+      },
+      {
+        "name": "MUL_MAT q4_K m=11008 n=512 k=2048",
+        "dispatches": 140,
+        "total_us": 159179.0,
+        "avg_us": 1136.9928571428572,
+        "share_pct": 11.360308702591743,
+        "max_gflops": 20380.1
+      },
+      {
+        "name": "MUL_MAT_VEC q4_K m=11008 n=1 k=2048",
+        "dispatches": 2380,
+        "total_us": 102956.29799999998,
+        "avg_us": 43.25894873949579,
+        "share_pct": 7.347799195597589,
+        "max_gflops": 1066.66
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,1,1),  q(128,1,16,1),  k(128,256,2,1),  v(128,256,2,1),  m(256,1,1,1)",
+        "dispatches": 1188,
+        "total_us": 90316.49999999999,
+        "avg_us": 76.02398989898988,
+        "share_pct": 6.445720358449463,
+        "max_gflops": 38.2915
+      },
+      {
+        "name": "MUL_MAT q6_K m=2048 n=512 k=11008",
+        "dispatches": 34,
+        "total_us": 77522.5,
+        "avg_us": 2280.073529411765,
+        "share_pct": 5.532636411817315,
+        "max_gflops": 10465.0
+      },
+      {
+        "name": "MUL_MAT q4_K m=2048 n=512 k=11008",
+        "dispatches": 36,
+        "total_us": 49532.3,
+        "avg_us": 1375.8972222222224,
+        "share_pct": 3.5350279795034836,
+        "max_gflops": 16835.2
+      },
+      {
+        "name": "FLASH_ATTN_EXT dst(128,16,512,1),  q(128,512,16,1),  k(128,512,2,1),  v(128,512,2,1),  m(512,512,1,1)",
+        "dispatches": 72,
+        "total_us": 45777.0,
+        "avg_us": 635.7916666666666,
+        "share_pct": 3.267019214083153,
+        "max_gflops": 3456.09
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=2048 n=1 k=11008",
+        "dispatches": 596,
+        "total_us": 36078.231,
+        "avg_us": 60.53394463087248,
+        "share_pct": 2.5748361379542226,
+        "max_gflops": 772.003
+      },
+      {
+        "name": "MUL_MAT_VEC q6_K m=151936 n=1 k=2048",
+        "dispatches": 35,
+        "total_us": 35174.25700000001,
+        "avg_us": 1004.9787714285718,
+        "share_pct": 2.5103211975467787,
+        "max_gflops": 635.484
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 2343,
+        "total_us": 35122.29,
+        "avg_us": 14.990307298335468,
+        "share_pct": 2.506612409563768,
+        "max_gflops": 579.528
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=2048 n=1 k=11008",
+        "dispatches": 594,
+        "total_us": 31630.043999999994,
+        "avg_us": 53.24923232323231,
+        "share_pct": 2.257377318091957,
+        "max_gflops": 860.509
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,1,1,1)",
+        "dispatches": 2413,
+        "total_us": 27582.249,
+        "avg_us": 11.430687525901368,
+        "share_pct": 1.968493729397423,
+        "max_gflops": null
+      },
+      {
+        "name": "GLU",
+        "dispatches": 1260,
+        "total_us": 25286.559000000012,
+        "avg_us": 20.06869761904763,
+        "share_pct": 1.8046546106351948,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT q4_K m=256 n=512 k=2048",
+        "dispatches": 108,
+        "total_us": 15344.27,
+        "avg_us": 142.07657407407407,
+        "share_pct": 1.095091965748732,
+        "max_gflops": 3851.09
+      },
+      {
+        "name": "ADD",
+        "dispatches": 391,
+        "total_us": 13980.285000000014,
+        "avg_us": 35.7552046035806,
+        "share_pct": 0.9977468972051148,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q4_K m=256 n=1 k=2048",
+        "dispatches": 1782,
+        "total_us": 11456.524000000001,
+        "avg_us": 6.429025813692481,
+        "share_pct": 0.8176307760361051,
+        "max_gflops": 171.426
+      },
+      {
+        "name": "ROPE",
+        "dispatches": 1260,
+        "total_us": 7493.314,
+        "avg_us": 5.947074603174603,
+        "share_pct": 0.5347838612219736,
+        "max_gflops": null
+      },
+      {
+        "name": "ROPE_VIEW_SET_ROWS ROPE",
+        "dispatches": 1260,
+        "total_us": 7381.885,
+        "avg_us": 5.858638888888889,
+        "share_pct": 0.526831381068052,
+        "max_gflops": null
+      },
+      {
+        "name": "SET_ROWS",
+        "dispatches": 1260,
+        "total_us": 6934.327000000001,
+        "avg_us": 5.503434126984128,
+        "share_pct": 0.4948900003437445,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_ADD MUL_MAT_VEC q6_K m=256 n=1 k=2048",
+        "dispatches": 594,
+        "total_us": 6750.852999999999,
+        "avg_us": 11.365072390572388,
+        "share_pct": 0.48179580274921674,
+        "max_gflops": 94.1572
+      },
+      {
+        "name": "MUL_MAT q6_K m=256 n=512 k=2048",
+        "dispatches": 36,
+        "total_us": 6265.97,
+        "avg_us": 174.05472222222224,
+        "share_pct": 0.44719060630597496,
+        "max_gflops": 3096.48
+      },
+      {
+        "name": "RMS_NORM_MUL RMS_NORM(2048,512,1,1)",
+        "dispatches": 142,
+        "total_us": 2937.0299999999997,
+        "avg_us": 20.683309859154928,
+        "share_pct": 0.20961035983875403,
+        "max_gflops": null
+      },
+      {
+        "name": "MUL_MAT_VEC q4_K m=2048 n=1 k=2048",
+        "dispatches": 33,
+        "total_us": 464.67600000000004,
+        "avg_us": 14.08109090909091,
+        "share_pct": 0.033163060495954376,
+        "max_gflops": 616.976
+      },
+      {
+        "name": "GET_ROWS",
+        "dispatches": 70,
+        "total_us": 285.953,
+        "avg_us": 4.085042857142857,
+        "share_pct": 0.020407932921002247,
+        "max_gflops": null
+      }
+    ],
+    "hints": []
+  }
+}

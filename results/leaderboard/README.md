@@ -9,8 +9,11 @@ Standard `llama.cpp` Vulkan throughput numbers and `GGML_VK_PERF_LOGGER=1` bottl
 | AMD Radeon RX 9070 (RADV GFX1201) | Mesa 26.2.4-1ubuntu1~26.04.1 / Linux | Yes | Yes | 7429.18 | 7081.51 | 190.81 | 181.33 | `efa8709` | [amd-rx-9070-radv-llama.json](amd-rx-9070-radv-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | 3625.88 | 3311.32 | 169.90 | 156.19 | `756aea708` | [amd-rx-6800-xt-radv-llama.json](amd-rx-6800-xt-radv-llama.json) |
 | Intel Arc B580 | Intel Arc 32.0.101.9154 / Windows | - | - | 6233.55 | 6005.01 | 135.77 | 122.04 | `467be7e23` | [intel-arc-b580-windows-llama.json](intel-arc-b580-windows-llama.json) |
+| Intel Arc A770 | Intel Arc 32.0.101.9034 / Windows | - | - | 2376.15 | 1783.33 | 96.62 | 78.48 | `467be7e23` | [intel-arc-a770-windows-llama.json](intel-arc-a770-windows-llama.json) |
 
 **Intel Arc B580** The [Windows profile](https://github.com/AccursedGalaxy/vk-evolve/issues/53#issuecomment-7751110432) confirms ReBAR and KHR cooperative matrices. Its 35 timing blocks include prompt processing and warmup. The [decode breakdown](../../docs/gpus/intel-arc-and-apus.md#arc-b580-on-windows) uses the 32 generated tokens.
+
+**Intel Arc A770** ReBAR enabled. The driver exposes KHR cooperative matrices, but stock b13269 reports `matrix cores: none`. The profile includes warmup. In a separate d=4096 trace, `FLASH_ATTN_EXT` took 471.25 of 658.75 ms (71.5%) in the measured 512-token prompt block.
 
 ## Throughput with 4,096 tokens in context
 
@@ -21,6 +24,7 @@ Throughput is in tokens per second. Each percentage shows the change from an emp
 | [AMD Radeon RX 9070 (RADV GFX1201)](amd-rx-9070-radv-llama.json) | 5633.96 (-24.2%, n=10) | 5740.38 (-18.9%, n=10) | 181.33 (-5.0%, n=10) | `MUL_MAT` (41.8%) |
 | [AMD Radeon RX 6800 XT (RADV NAVI21)](amd-rx-6800-xt-radv-llama.json) | 2457.22 (-32.2%, n=3) | 2314.50 (-30.1%, n=3) | 156.19 (-8.1%, n=3) | `MUL_MAT` (52.3%) |
 | [Intel Arc B580](intel-arc-b580-windows-llama.json) | 4844.82 (-22.3%, n=3) | 4763.69 (-20.7%, n=3) | 122.04 (-10.1%, n=3) | `MUL_MAT` (35.1%) |
+| [Intel Arc A770](intel-arc-a770-windows-llama.json) | 807.40 (-66.0%, n=3) | 708.97 (-60.2%, n=3) | 78.48 (-18.8%, n=3) | `MUL_MAT` (65.2%) |
 
 Builds, drivers and clock settings can differ across systems. Small changes may reflect run-to-run variation. The operation shares come from separate profiling runs and cannot explain the change at 4,096 tokens on their own.
 
@@ -31,6 +35,7 @@ Builds, drivers and clock settings can differ across systems. Small changes may 
 | AMD Radeon RX 9070 (RADV GFX1201) | Mesa 26.2.4-1ubuntu1~26.04.1 / Linux | Yes | Yes | `llama-qwen2.5-3b-q4_k_m` | 344.19 | `MUL_MAT` (41.8%), `MUL_MAT_VEC` (20.9%) | [amd-rx-9070-radv-llama.json](amd-rx-9070-radv-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `llama-qwen2.5-3b-q4_k_m` | 477.12 | `MUL_MAT` (52.3%), `MUL_MAT_VEC` (19.8%) | [amd-rx-6800-xt-radv-llama.json](amd-rx-6800-xt-radv-llama.json) |
 | Intel Arc B580 | Intel Arc 32.0.101.9154 / Windows | - | - | `llama-qwen2.5-3b-q4_k_m` | 569.96 | `MUL_MAT` (35.1%), `MUL_MAT_VEC` (20.7%) | [intel-arc-b580-windows-llama.json](intel-arc-b580-windows-llama.json) |
+| Intel Arc A770 | Intel Arc 32.0.101.9034 / Windows | - | - | `llama-qwen2.5-3b-q4_k_m` | 1401.19 | `MUL_MAT` (65.2%), `MUL_MAT_VEC` (9.9%) | [intel-arc-a770-windows-llama.json](intel-arc-a770-windows-llama.json) |
 | AMD Radeon RX 6800 XT (RADV NAVI21) | Mesa 26.2.5-arch1.1 / Linux | Yes | No | `whisper-large-v3-turbo-q5_0` | 1118.30 | `MUL_MAT` (36.8%), `FLASH_ATTN_EXT` (19.3%) | [amd-rx-6800-xt-radv.json](amd-rx-6800-xt-radv.json) |
 
 ## Add your GPU

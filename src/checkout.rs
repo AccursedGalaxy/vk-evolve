@@ -52,6 +52,7 @@ pub fn embedded(path: &str) -> Option<&'static [u8]> {
         "patches/llama.cpp/2a9fb59/llama-moe-rdna2.patch",
         "patches/llama.cpp/2a9fb59/llama-tg128-rdna2.patch",
         "patches/llama.cpp/2a9fb59/llama-bf16-scalar.patch",
+        "patches/llama.cpp/2a9fb59/llama-q6k-scale-prefetch.patch",
         "patches/llama.cpp/2a9fb59/llama-rdna3-q6k-loop-prefetch.patch",
         "patches/llama.cpp/2a9fb59/llama-rdna3-q6k-full-bm128.patch",
         "patches/llama.cpp/2a9fb59/llama-flash-attn-a770.patch",

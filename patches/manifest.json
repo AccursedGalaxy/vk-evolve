@@ -212,6 +212,29 @@
       "notes": "Operator-level benchmark on RX 6800 XT only; end-to-end gain depends on how many weights remain in bf16. On RDNA 3 with Mesa 26.1+, prefer testing RADV_EXPERIMENTAL=bfloat16 first."
     },
     {
+      "id": "llama-q6k-scale-prefetch",
+      "repo": "llama.cpp",
+      "title": "Q6_K scale prefetch with stock cooperative matrix tiles",
+      "patch_path": "patches/llama.cpp/2a9fb59/llama-q6k-scale-prefetch.patch",
+      "report_path": "results/llama-q6k-scale-prefetch.md",
+      "base_commit": "2a9fb59",
+      "status": "experimental",
+      "match": {
+        "vendors": ["AMD"],
+        "architectures": ["AMD_RDNA3", "AMD_RDNA4"],
+        "uma": false,
+        "requires": { "coopmat": true, "int_dot": true }
+      },
+      "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
+      "target_types": ["q6_k"],
+      "batch_mode": "prefill",
+      "expected_gain": "No measured speedup. Test on a Q6_K model.",
+      "verification": "static_only",
+      "verified_on": [],
+      "conflicts_with": ["llama-rdna3-q6k-loop-prefetch", "llama-rdna3-q6k-full-bm128"],
+      "notes": "Test this alone. The older combined patch was neutral on RX 9070. All vendors using the Q6_K integer cooperative matrix path can be affected. Confirm dispatch and check register use."
+    },
+    {
       "id": "llama-rdna3-q6k-loop-prefetch",
       "repo": "llama.cpp",
       "title": "RDNA 3 Q6_K coopmat1 loop hoisting and scale prefetch (Patch A)",
@@ -247,10 +270,11 @@
       "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
       "target_types": ["q6_k", "q3_k", "nvfp4"],
       "batch_mode": "prefill",
-      "expected_gain": "Unmeasured on hardware; -33.3% coopMatLoad and -15% LDS loads statically in SPIR-V",
+      "expected_gain": "No repeatable speedup on RX 9070. RX 7900 XTX timing still needed.",
       "verification": "static_only",
       "verified_on": [],
       "conflicts_with": [
+        "llama-q6k-scale-prefetch",
         "llama-rdna3-q6k-full-bm128"
       ],
       "notes": "Statically verified with glslc and spirv-val (0 errors across 6 variants). Awaiting RX 7900 XTX hardware validation and A/B timing."
@@ -295,6 +319,7 @@
       "verification": "static_only",
       "verified_on": [],
       "conflicts_with": [
+        "llama-q6k-scale-prefetch",
         "llama-rdna3-q6k-loop-prefetch"
       ],
       "notes": "Statically verified with glslc and spirv-val (0 errors across 6 variants). Awaiting RX 7900 XTX hardware validation and A/B timing."

@@ -49,7 +49,8 @@ def check(binary, source, tmp, bundle):
     for entry in manifest["patches"]:
         if entry["repo"] != "llama.cpp" or entry["status"] == "merged_upstream":
             continue
-        (port,) = [v for v in entry["ports"] if PIN.startswith(v["base_commit"])]
+        variants = [entry, *entry.get("ports", [])]
+        (port,) = [v for v in variants if PIN.startswith(v["base_commit"])]
         git("apply", "--check", bundle / port["patch_path"])
 
     doctor = tmp / "doctor.json"
@@ -122,6 +123,24 @@ def check(binary, source, tmp, bundle):
     a770 = next(p for p in intel["applicable_patches"] if p["id"] == "llama-flash-attn-a770")
     assert a770["compatibility"] == "applies" and a770["verification"] == "static_only"
 
+    radeon = json.loads((ROOT / "results/leaderboard/amd-rx-9070-radv-llama.json").read_text())
+    gpu = dict(radeon["gpu"], architecture="AMD_RDNA4")
+    rx_doctor = tmp / "rx9070.json"
+    rx_doctor.write_text(json.dumps(dict(os="linux", arch="x86_64", vulkan=dict(
+        available=True, devices=[gpu]
+    ))))
+    log = tmp / "profile.log"
+    log.write_text("Vulkan Timings:\nMUL_MAT q6_K m=2048 n=512 k=11008: 1 x 5 us = 5 us\n"
+                   "MUL_MAT_VEC q6_K m=151936 n=1 k=2048: 1 x 15 us = 15 us\nTotal time: 20 us.\n")
+    replay_cmd = [*cmd, "--checkout", source, "--profile-log", log]
+    replay_cmd[replay_cmd.index(doctor)] = rx_doctor
+    replay = json.loads(subprocess.check_output(replay_cmd, cwd=tmp))
+    q6 = replay["applicable_patches"][0]
+    assert q6["id"] == "llama-q6k-scale-prefetch" and q6["verification"] == "static_only"
+    assert q6["matched_profile_share_pct"] == 25.0 and q6["compatibility"] == "applies"
+    log.write_text(log.read_text().replace("MUL_MAT q6_K", "MUL_MAT q3_K"))
+    assert not json.loads(subprocess.check_output(replay_cmd, cwd=tmp))["next_commands"]
+
     # A missing local asset and a conflicting historical diff must both fail closed.
     entry = next(p for p in manifest["patches"] if p["id"] == "llama-prefill-rdna2")
     entry.pop("ports")
@@ -142,7 +161,7 @@ def check(binary, source, tmp, bundle):
     nested = subprocess.run([*cmd, "--checkout", source / "ggml"], cwd=tmp, capture_output=True)
     assert nested.returncode != 0 and not nested.stdout
     assert git("rev-parse", "HEAD") == PIN and git("status", "--porcelain") == before
-    print("All seven ports apply. Offline checks passed for four RX 6800 XT ports and the Windows A770 port.")
+    print("Pinned patches apply. Offline checks passed for RX 6800 XT, RX 9070 and Windows A770.")
 
 
 if __name__ == "__main__":

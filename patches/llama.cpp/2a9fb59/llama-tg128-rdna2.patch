@@ -1,0 +1,28 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 75ac11e..2ab168a 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -7584,8 +7584,10 @@ static vk_pipeline ggml_vk_get_dequantize_mul_mat_vec(ggml_backend_vk_context *
+             if (m <= 8192 && k >= 1024) {
+                 dmmv_wg = DMMV_WG_SIZE_LARGE;
+             }
+         }
++    } else if (ctx->device->architecture == AMD_RDNA2 && m <= 4096 && k >= 4096) {
++        dmmv_wg = DMMV_WG_SIZE_LARGE;
+     } else if (ctx->device->architecture == vk_device_architecture::AMD_RDNA3 && m <= 8192) {
+         // Quantized types only gain on large matrices with a single column.
+         const bool large = ggml_is_quantized(a_type) ? (num_cols == 1 && m >= 4096 && k >= 8192)
+                                                      : (k >= 1024 && (a_type != GGML_TYPE_F32 || num_cols > 1));
+@@ -9111,9 +9113,11 @@ static bool ggml_vk_should_use_mmvq(const vk_device& device, uint32_t m, uint32_
+         default:
+             return true;
+         }
+     case VK_VENDOR_ID_AMD:
+-        if (k < 2048) {
++        // On RDNA 2, float dequant (rm=2) avoids quantize_q8_1 overhead and beats MMVQ
++        // on short-K shapes (k < 4096) and Q4_K single-token decode.
++        if (k < 2048 || (device->architecture == AMD_RDNA2 && (k < 4096 || src0_type == GGML_TYPE_Q4_K))) {
+             return false;
+         }
+
+         switch (src0_type) {

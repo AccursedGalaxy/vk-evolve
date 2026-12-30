@@ -1,3 +1,4 @@
+use crate::checkout::{self, Compatibility};
 use crate::perf_log::ProfileSummary;
 use crate::vulkan::DeviceReport;
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,7 @@ impl PatchStatus {
 #[serde(rename_all = "snake_case")]
 pub enum VerificationLevel {
     HardwareVerified,
+    CorrectnessOnly,
     StaticOnly,
 }
 
@@ -45,6 +47,7 @@ impl VerificationLevel {
     pub fn label(&self) -> &'static str {
         match self {
             VerificationLevel::HardwareVerified => "hardware_verified",
+            VerificationLevel::CorrectnessOnly => "correctness_only",
             VerificationLevel::StaticOnly => "static_only",
         }
     }
@@ -99,7 +102,20 @@ pub struct MaskedPrefill {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct PatchPort {
+    pub base_commit: String,
+    pub patch_path: String,
+    pub report_path: String,
+    pub verification: VerificationLevel,
+    pub expected_gain: String,
+    pub verified_on: Vec<String>,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PatchEntry {
+    #[serde(default)]
+    pub ports: Vec<PatchPort>,
     pub id: String,
     pub repo: String,
     pub title: String,
@@ -134,6 +150,7 @@ pub struct EnvironmentCheck {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MatchedPatch {
+    pub compatibility: Compatibility,
     pub id: String,
     pub repo: String,
     pub title: String,
@@ -172,7 +189,10 @@ pub struct RecommendReport {
     pub repo_filter: Option<String>,
     pub profile_context: Option<ProfileContext>,
     pub environment_checks: Vec<EnvironmentCheck>,
+    pub saved_doctor: bool,
+    pub checkout_commit: Option<String>,
     pub applicable_patches: Vec<MatchedPatch>,
+    pub skipped_patches: Vec<MatchedPatch>,
     pub merged_upstream: Vec<MatchedPatch>,
     pub next_commands: Vec<String>,
 }
@@ -515,6 +535,8 @@ fn build_next_commands(
     repo_filter: Option<&str>,
     profile: Option<&ProfileSummary>,
     applicable: &[MatchedPatch],
+    checkout_commit: Option<&str>,
+    doctor_json: Option<&Path>,
 ) -> Vec<String> {
     let mut cmds = Vec::new();
     let Some(repo) = repo_filter else {
@@ -545,15 +567,33 @@ fn build_next_commands(
     };
 
     let Some(top) = top_candidate else {
-        if profile.is_none() && repo.eq_ignore_ascii_case("llama.cpp") {
-            cmds.push(format!("vk-evolve bench --gpu {}", gpu.index));
-        }
         return cmds;
     };
-
+    let Some(head) = checkout_commit else {
+        let mut follow = format!(
+            "vk-evolve recommend --repo {repo} --checkout <source-root> --gpu {}",
+            gpu.index
+        );
+        if let Some(path) = doctor_json {
+            // Replay runs on this host even when the saved report describes another OS.
+            let path = path.to_string_lossy();
+            let quoted = if cfg!(windows) {
+                path.replace('\'', "''")
+            } else {
+                path.replace('\'', "'\\''")
+            };
+            follow.push_str(&format!(" --doctor-json '{quoted}'"));
+        }
+        if profile.is_some() {
+            follow.push_str(" --profile-log <log>");
+        }
+        cmds.push(follow);
+        return cmds;
+    };
+    let revision = &head[..7];
     cmds.push(format!(
-        "git -C <{}-checkout> checkout {} && git -C <{}-checkout> apply --check <vk-evolve-dir>/{}",
-        top.repo, top.base_commit, top.repo, top.patch_path
+        "git -C <separate-copy-at-{revision}> apply --check <absolute-vk-evolve-dir>/{}",
+        top.patch_path
     ));
 
     if top.repo == "llama.cpp" {
@@ -571,7 +611,7 @@ fn build_next_commands(
             ));
             cmds.push(format!(
                 "vk-evolve bench --gpu {} --llama-bench .\\stock-{}\\llama-bench.exe --compare .\\patched-{}\\llama-bench.exe --model <model>.gguf",
-                gpu.index, top.base_commit, top.base_commit
+                gpu.index, revision, revision
             ));
         } else {
             cmds.push(format!(
@@ -580,17 +620,33 @@ fn build_next_commands(
             ));
             cmds.push(format!(
                 "vk-evolve bench --gpu {} --llama-bench ./stock-{}/llama-bench --compare ./patched-{}/llama-bench --model <model>.gguf",
-                gpu.index, top.base_commit, top.base_commit
+                gpu.index, revision, revision
             ));
         }
     } else if top.repo == "whisper.cpp" {
         cmds.push(format!(
             "Compare stock vs. patched whisper-bench and whisper-cli built from the same base commit ({}) with ctest and VK_LAYER_KHRONOS_validation.",
-            top.base_commit
+            revision
         ));
     }
 
     cmds
+}
+
+fn rank_patches(patches: &mut [MatchedPatch], profiled: bool) {
+    patches.sort_by(|a, b| {
+        let share = |p: &MatchedPatch| {
+            if profiled {
+                p.matched_profile_share_pct.unwrap_or(0.0)
+            } else {
+                0.0
+            }
+        };
+        let verified = |p: &MatchedPatch| p.verification == VerificationLevel::HardwareVerified;
+        share(b)
+            .total_cmp(&share(a))
+            .then_with(|| verified(b).cmp(&verified(a)))
+    });
 }
 
 pub fn build_recommendation(
@@ -600,6 +656,7 @@ pub fn build_recommendation(
     manifest: &PatchManifest,
     repo_filter: Option<&str>,
     profile: Option<&ProfileSummary>,
+    doctor_json: Option<&Path>,
 ) -> RecommendReport {
     let base_url = manifest.raw_base_url.trim_end_matches('/');
     let environment_checks = build_environment_checks(gpu, os, repo_filter);
@@ -620,6 +677,7 @@ pub fn build_recommendation(
         let (matched_profile_ops, matched_profile_share_pct) = match_profile_ops(entry, profile);
 
         let item = MatchedPatch {
+            compatibility: Compatibility::Unchecked,
             id: entry.id.clone(),
             repo: entry.repo.clone(),
             title: entry.title.clone(),
@@ -647,23 +705,7 @@ pub fn build_recommendation(
         }
     }
 
-    if profile.is_some() {
-        applicable.sort_by(|a, b| {
-            let sa = a.matched_profile_share_pct.unwrap_or(0.0);
-            let sb = b.matched_profile_share_pct.unwrap_or(0.0);
-            sb.total_cmp(&sa).then_with(|| {
-                let va = a.verification == VerificationLevel::HardwareVerified;
-                let vb = b.verification == VerificationLevel::HardwareVerified;
-                vb.cmp(&va)
-            })
-        });
-    } else {
-        applicable.sort_by(|a, b| {
-            let va = a.verification == VerificationLevel::HardwareVerified;
-            let vb = b.verification == VerificationLevel::HardwareVerified;
-            vb.cmp(&va)
-        });
-    }
+    rank_patches(&mut applicable, profile.is_some());
 
     let profile_context = profile.map(|p| {
         let signature_detail = !p.by_signature.is_empty();
@@ -688,7 +730,9 @@ pub fn build_recommendation(
         }
     });
 
-    let next_commands = build_next_commands(gpu, os, repo_filter, profile, &applicable);
+    let next_commands = build_next_commands(
+        gpu, os, repo_filter, profile, &applicable, None, doctor_json,
+    );
 
     RecommendReport {
         schema_version: 1,
@@ -698,10 +742,81 @@ pub fn build_recommendation(
         repo_filter: repo_filter.map(str::to_string),
         profile_context,
         environment_checks,
+        saved_doctor: doctor_json.is_some(),
+        checkout_commit: None,
+        skipped_patches: Vec::new(),
         applicable_patches: applicable,
         merged_upstream: merged,
         next_commands,
     }
+}
+
+pub fn check_checkout(
+    report: &mut RecommendReport,
+    manifest: &PatchManifest,
+    manifest_path: Option<&Path>,
+    root: &Path,
+    profile: Option<&ProfileSummary>,
+) -> Result<(), String> {
+    let head = checkout::revision(root)?;
+    for mut patch in std::mem::take(&mut report.applicable_patches) {
+        let entry = manifest
+            .patches
+            .iter()
+            .find(|p| p.id == patch.id && p.repo == patch.repo)
+            .ok_or_else(|| format!("Missing registry entry for {}", patch.id))?;
+        patch.compatibility = checkout::check(root, &patch.patch_path, manifest_path)?;
+        if matches!(
+            patch.compatibility,
+            Compatibility::Incompatible | Compatibility::Unavailable
+        ) {
+            for port in &entry.ports {
+                let state = checkout::check(root, &port.patch_path, manifest_path)?;
+                if state == Compatibility::Unavailable {
+                    patch.compatibility = state;
+                }
+                if !matches!(
+                    state,
+                    Compatibility::Applies | Compatibility::AlreadyApplied
+                ) {
+                    continue;
+                }
+                patch.compatibility = state;
+                patch.patch_path = port.patch_path.clone();
+                patch.patch_url = format!(
+                    "{}/{}",
+                    manifest.raw_base_url.trim_end_matches('/'),
+                    port.patch_path
+                );
+                patch.base_commit = port.base_commit.clone();
+                patch.status = PatchStatus::Experimental;
+                patch.report_path = port.report_path.clone();
+                patch.verification = port.verification.clone();
+                patch.verified_on = port.verified_on.clone();
+                patch.expected_gain = port.expected_gain.clone();
+                patch.upstream_pr = None;
+                patch.notes = port.notes.clone();
+                break;
+            }
+        }
+        if patch.compatibility == Compatibility::Applies {
+            report.applicable_patches.push(patch);
+        } else {
+            report.skipped_patches.push(patch);
+        }
+    }
+    rank_patches(&mut report.applicable_patches, profile.is_some());
+    report.next_commands = build_next_commands(
+        &report.gpu,
+        &report.os,
+        report.repo_filter.as_deref(),
+        profile,
+        &report.applicable_patches,
+        Some(&head),
+        None,
+    );
+    report.checkout_commit = Some(head);
+    Ok(())
 }
 
 fn print_patch_block(p: &MatchedPatch) {
@@ -717,8 +832,8 @@ fn print_patch_block(p: &MatchedPatch) {
         p.verification.label(),
         profile_tag
     );
-    println!("    {}", p.title);
-    println!("    Gain: {}", p.expected_gain);
+    println!("    {} ({})", p.title, p.compatibility.label());
+    println!("    Evidence on {}: {}", p.base_commit, p.expected_gain);
     if !p.verified_on.is_empty() {
         println!("    Verified on: {}", p.verified_on.join("; "));
     }
@@ -735,6 +850,9 @@ fn print_patch_block(p: &MatchedPatch) {
 }
 
 pub fn print_human(report: &RecommendReport) {
+    if report.saved_doctor {
+        println!("Using a saved device report.");
+    }
     let arch_label = report.gpu.architecture.as_deref().unwrap_or("unknown-arch");
     let bf16_label = match report.gpu.bf16 {
         Some(true) => "yes",
@@ -779,12 +897,25 @@ pub fn print_human(report: &RecommendReport) {
         }
     }
 
-    println!(
-        "\nApplicable patches ({}):",
-        report.applicable_patches.len()
-    );
+    if let Some(head) = &report.checkout_commit {
+        println!("\nChecked working tree at {head}. Keep the installed build as a control.");
+        for p in &report.skipped_patches {
+            println!(
+                "  Skipped {} ({}, base {})",
+                p.id,
+                p.compatibility.label(),
+                p.base_commit
+            );
+        }
+        println!("\nPatches that apply ({})", report.applicable_patches.len());
+    } else {
+        println!(
+            "\nGPU matches ({}) — pass --repo and --checkout to check source compatibility.",
+            report.applicable_patches.len()
+        );
+    }
     if report.applicable_patches.is_empty() {
-        println!("  None matched this GPU yet. Run `vk-evolve profile` to find bottlenecks.");
+        println!("  No candidates. Keep the current build.");
     } else if report.repo_filter.is_some() {
         for p in &report.applicable_patches {
             print_patch_block(p);
@@ -820,7 +951,7 @@ pub fn print_human(report: &RecommendReport) {
         for cmd in &report.next_commands {
             println!("  {cmd}");
         }
-    } else if report.profile_context.is_some() {
+    } else if report.profile_context.is_some() && report.skipped_patches.is_empty() {
         println!("\nNo patch in the registry matched the profiled op signatures.");
     }
 }
@@ -893,6 +1024,15 @@ mod tests {
         );
 
         for p in &manifest.patches {
+            for port in &p.ports {
+                assert!(root.join(&port.report_path).is_file());
+            }
+            for path in std::iter::once(&p.patch_path).chain(p.ports.iter().map(|p| &p.patch_path))
+            {
+                let bytes = checkout::embedded(path).unwrap();
+                assert!(!bytes.contains(&b'\r'), "unexpected CR in {path}");
+                assert_eq!(bytes, fs::read(root.join(path)).unwrap());
+            }
             assert!(
                 root.join(&p.patch_path).is_file(),
                 "missing patch_path: {}",
@@ -931,7 +1071,7 @@ mod tests {
         );
 
         let report =
-            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None);
+            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None, None);
         let merged_ids: Vec<&str> = report
             .merged_upstream
             .iter()
@@ -954,9 +1094,13 @@ mod tests {
             report
                 .next_commands
                 .iter()
-                .any(|c| c.contains("--llama-bench")
-                    && c.contains("--compare")
-                    && c.contains("--model"))
+                .any(|c| c.contains("--checkout"))
+        );
+        assert!(
+            report
+                .next_commands
+                .iter()
+                .all(|c| !c.contains(" checkout ") && !c.contains("--compare"))
         );
     }
 
@@ -977,7 +1121,7 @@ mod tests {
         );
 
         let report =
-            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None);
+            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None, None);
         let app_ids: Vec<&str> = report
             .applicable_patches
             .iter()
@@ -1022,6 +1166,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             None,
+            None,
         );
         assert!(
             report_win
@@ -1036,11 +1181,18 @@ mod tests {
                 .any(|c| c.id == "intel-a770-windows-fa0")
         );
         assert!(
-            report_win
-                .next_commands
-                .iter()
-                .any(|c| c.contains("try { $env:VK_INSTANCE_LAYERS=")
-                    && c.contains("finally { $env:VK_INSTANCE_LAYERS=$previous"))
+            build_next_commands(
+                &a770_win,
+                "windows",
+                Some("llama.cpp"),
+                None,
+                &report_win.applicable_patches,
+                Some("1234567"),
+                None,
+            )
+            .iter()
+            .any(|c| c.contains("try { $env:VK_INSTANCE_LAYERS=")
+                && c.contains("finally { $env:VK_INSTANCE_LAYERS=$previous"))
         );
 
         let report_linux = build_recommendation(
@@ -1049,6 +1201,7 @@ mod tests {
             "x86_64",
             &manifest,
             Some("llama.cpp"),
+            None,
             None,
         );
         assert!(
@@ -1074,6 +1227,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         let patch = report
             .applicable_patches
@@ -1153,6 +1307,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         assert_eq!(report.applicable_patches[0].id, "llama-tg128-rdna2");
         assert_eq!(
@@ -1217,6 +1372,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         assert!(report.next_commands.is_empty());
     }
@@ -1242,6 +1398,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         assert!(
             !report_llama
@@ -1251,9 +1408,9 @@ mod tests {
         );
 
         let report_all =
-            build_recommendation(&gpu, "linux", "x86_64", &manifest, None, Some(&profile));
+            build_recommendation(&gpu, "linux", "x86_64", &manifest, None, Some(&profile), None);
         assert!(report_all.next_commands.is_empty());
-        let unfiltered = build_recommendation(&gpu, "linux", "x86_64", &manifest, None, None);
+        let unfiltered = build_recommendation(&gpu, "linux", "x86_64", &manifest, None, None, None);
         assert!(unfiltered.next_commands.is_empty());
         let whisper_batch = report_all
             .applicable_patches
@@ -1272,6 +1429,7 @@ mod tests {
             "x86_64",
             &manifest,
             Some("whisper.cpp"),
+            None,
             None,
         );
         assert!(
@@ -1313,6 +1471,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         let ctx = report.profile_context.expect("profile context present");
         assert!(!ctx.signature_detail);
@@ -1320,7 +1479,7 @@ mod tests {
     }
 
     #[test]
-    fn whisper_next_commands_use_patch_base_commit() {
+    fn whisper_next_commands_use_installed_commit() {
         let mut manifest = load_manifest(None).unwrap();
         for p in &mut manifest.patches {
             if p.repo == "whisper.cpp" {
@@ -1334,12 +1493,20 @@ mod tests {
             &manifest,
             Some("whisper.cpp"),
             None,
+            None,
         );
         assert!(
-            report
-                .next_commands
-                .iter()
-                .any(|c| c.contains("(deadbeef)"))
+            build_next_commands(
+                &a770(),
+                "windows",
+                Some("whisper.cpp"),
+                None,
+                &report.applicable_patches,
+                Some("1234567"),
+                None,
+            )
+            .iter()
+            .any(|c| c.contains("(1234567)"))
         );
     }
 }

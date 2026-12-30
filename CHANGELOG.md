@@ -4,6 +4,13 @@ Notable changes to `vk-evolve` are recorded here. This project follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0]
+
+### Added
+- `recommend` matches Vulkan devices and profile signatures to registry entries. Pass `--checkout` to check the working tree with Git or `--doctor-json` to use a saved hardware report.
+- Linux and Windows archives include the registry, patch files, benchmark guard and profiling skill.
+- Seven experimental ports target llama.cpp `2a9fb59`. On an RX 6800 XT, the prefill port improved Qwen2.5-3B Q4_K_M prompt throughput by 10.2% to 14.0% at that revision.
+
 ## [0.2.1] - 2026-12-14
 
 ### Fixed

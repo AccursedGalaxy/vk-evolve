@@ -7,7 +7,7 @@ Vulkan profiler, capability diagnostics, and verified speedup patch registry for
 Point Claude Code, Codex, OpenCode, or Antigravity at this repo (or install [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md)) and paste:
 
 ```text
-Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to inspect my GPU with `vk-evolve doctor --json` and `vk-evolve recommend --repo llama.cpp --json`, profile what is slowing down ggml-vulkan inference with `vk-evolve profile`, verify any matching speedup patches safely against a stock build from the same source commit with Vulkan validation and back-to-back A/B benchmarks, and help me set up the fastest verified build.
+Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to diagnose slow Vulkan inference. Check the CLI version, profile my workload and run recommend with --repo and --checkout on my source tree. Keep my installed build as a control. Test compatible patches in a separate copy with Vulkan validation and same-commit benchmarks. Leave my checkout and power settings alone.
 ```
 
 `vk-evolve` prints ground-truth Vulkan hardware facts, structured JSON, GPU- and workload-matched patches from [`patches/manifest.json`](patches/manifest.json), and A/B benchmark diffs. Your agent handles OS setup and local source builds.
@@ -50,11 +50,17 @@ Scope and limits across these patches:
 
 ## Quickstart
 
-Download a prebuilt Linux or Windows binary from [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases), or build from source with Rust 1.88+ (no Vulkan SDK or Python needed for `doctor`, `bench`, `profile`, and `leaderboard`):
+The patch workflow requires **vk-evolve 0.3.0 or later** and Git. Check the version of the binary you actually run. The v0.2.1 download supports profiling but lacks `recommend`.
+
+Use a matching Linux or Windows archive from [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases). Extract the whole archive and add its directory to your PATH. If the matching release isn't available, build from this checkout with Rust 1.88+.
 
 ```bash
 cargo build --release --locked
+./target/release/vk-evolve --version
+./target/release/vk-evolve recommend --help
 ```
+
+On Windows use `.\target\release\vk-evolve.exe`. Use the same binary for the commands below. If you have neither a matching binary nor Rust, use the stock benchmark below and keep your installed build.
 
 ### 1. Benchmark a GPU (`bench`, or stock `llama-bench`)
 
@@ -86,8 +92,12 @@ Reads your installed Vulkan driver (`libvulkan.so.1` or `vulkan-1.dll`) directly
 ```bash
 vk-evolve doctor
 vk-evolve recommend
-vk-evolve recommend --repo llama.cpp --profile-log vk-perf.log --json
+vk-evolve recommend --repo llama.cpp --checkout ../llama.cpp --profile-log vk-perf.log --json
 ```
+
+Pass the root of your Git checkout. Git checks the working files, including local edits, without applying patches or switching revisions. Without `--checkout`, the list contains **unchecked GPU matches**. With it, inspect `applicable_patches` and `skipped_patches`. A reverse check can flag a patch already present. A clean apply still needs correctness tests and timing.
+
+Use the returned `patch_path` from the same release. The [seven ports for llama.cpp 2a9fb59](patches/llama.cpp/2a9fb59) are experimental. On that revision, the [RX 6800 XT prefill test](results/llama-2a9fb59-ports.md) measured 10.2% to 14.0% higher prompt throughput on Qwen2.5-3B Q4_K_M. Token generation showed no gain. Benchmark a separate copy at your current revision and compare against your installed build before changing versions. For offline analysis, save `vk-evolve doctor --json > doctor.json` on the target machine and add `--doctor-json doctor.json` to the recommendation command.
 
 ### 3. Find bottlenecks (`profile`)
 

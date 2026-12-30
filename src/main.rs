@@ -1,4 +1,5 @@
 mod bench;
+mod checkout;
 mod harness;
 mod leaderboard;
 mod perf_log;
@@ -98,6 +99,14 @@ struct RecommendArgs {
     /// Filter recommendations to one target repo (e.g. "llama.cpp" or "whisper.cpp")
     #[arg(long)]
     repo: Option<String>,
+
+    /// Check patches against this Git working tree without changing it
+    #[arg(long, requires = "repo")]
+    checkout: Option<PathBuf>,
+
+    /// Read saved doctor --json output instead of probing the local GPU
+    #[arg(long)]
+    doctor_json: Option<PathBuf>,
 
     /// Optional GGML_VK_PERF_LOGGER=1 log file to rank patches by measured slow ops
     #[arg(long)]
@@ -1338,8 +1347,36 @@ fn run_bench(args: BenchArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+#[derive(serde::Deserialize)]
+struct SavedDoctor {
+    os: String,
+    arch: String,
+    vulkan: vulkan::VulkanProbe,
+}
+
 fn run_recommend(args: RecommendArgs) -> ExitCode {
-    let probe = vulkan::probe_vulkan();
+    let SavedDoctor {
+        os,
+        arch,
+        vulkan: probe,
+    } = if let Some(path) = &args.doctor_json {
+        match fs::File::open(path)
+            .map_err(|e| e.to_string())
+            .and_then(|f| serde_json::from_reader(f).map_err(|e| e.to_string()))
+        {
+            Ok(saved) => saved,
+            Err(e) => {
+                eprintln!("Cannot read doctor report {}: {e}", path.display());
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        SavedDoctor {
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+            vulkan: vulkan::probe_vulkan(),
+        }
+    };
     if !probe.available {
         eprintln!(
             "Vulkan error: {}",
@@ -1350,7 +1387,11 @@ fn run_recommend(args: RecommendArgs) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let visible_env = std::env::var("GGML_VK_VISIBLE_DEVICES").ok();
+    let visible_env = if args.doctor_json.is_some() {
+        None
+    } else {
+        std::env::var("GGML_VK_VISIBLE_DEVICES").ok()
+    };
     let gpu = match leaderboard::select_export_gpu(&probe.devices, args.gpu, visible_env.as_deref())
     {
         Ok(Some(g)) => g,
@@ -1393,14 +1434,27 @@ fn run_recommend(args: RecommendArgs) -> ExitCode {
         None
     };
 
-    let report = recommend::build_recommendation(
+    let mut report = recommend::build_recommendation(
         &gpu,
-        std::env::consts::OS,
-        std::env::consts::ARCH,
+        &os,
+        &arch,
         &manifest,
         args.repo.as_deref(),
         profile.as_ref(),
+        args.doctor_json.as_deref(),
     );
+    if let Some(root) = &args.checkout
+        && let Err(e) = recommend::check_checkout(
+            &mut report,
+            &manifest,
+            args.manifest.as_deref(),
+            root,
+            profile.as_ref(),
+        )
+    {
+        eprintln!("{e}");
+        return ExitCode::FAILURE;
+    }
 
     if args.json {
         println!(

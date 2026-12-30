@@ -1,0 +1,208 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 75ac11e..d244d69 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -2071,12 +2071,15 @@ static bool ggml_vk_matmul_shmem_support(const vk_device& device, const std::vec
+     // Needs to stay aligned with ggml_vk_mul_mm_spec.
+     const bool intel_shmem_stride_pad_zero = device->vendor_id == VK_VENDOR_ID_INTEL && device->coopmat_support &&
+                                               device->driver_id == vk::DriverId::eIntelProprietaryWindows;
+     const uint32_t bank_conflict_offset = intel_shmem_stride_pad_zero ? 0 : (device->coopmat_support ? 8 : 1);
+-    const uint32_t type_size = device->fp16 ? sizeof(ggml_fp16_t) : sizeof(float);
++    // Scalar BF16 loads promote to float and mul_mm.comp fixes BK at 32.
++    const bool scalar_bf16 = src0_type == GGML_TYPE_BF16 && !device->coopmat_bf16_support;
++    const uint32_t type_size = device->fp16 && !scalar_bf16 ? sizeof(ggml_fp16_t) : sizeof(float);
++    const uint32_t bk = scalar_bf16 ? 32u : warptile[3];
+     const uint32_t warps = warptile[0] / warptile[10];
+
+-    const uint32_t load_bufs = (warptile[1] + warptile[2]) * (warptile[3] + bank_conflict_offset) * type_size;
++    const uint32_t load_bufs = (warptile[1] + warptile[2]) * (bk + bank_conflict_offset) * type_size;
+     const uint32_t mmid_row_ids = mul_mat_id ? (warptile[2] * 2 * sizeof(uint16_t)) : 0;
+     const uint32_t coopmat_stage = device->coopmat_support ? warptile[7] * warptile[8] * warps * sizeof(float) : 0;
+
+     const uint32_t total_size = load_bufs + mmid_row_ids + coopmat_stage + lut_size;
+@@ -3816,8 +3819,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             sg_create({GGML_TYPE_F16, GGML_TYPE_F32, false, true},  tc_mm, "matmul_f16_f32_f16acc", SPV_DOT2_F16ACC(matmul_f16_f32), sizeof(vk_mat_mat_push_constants), 3);
+             sg_create({GGML_TYPE_F16, GGML_TYPE_F32, false, false}, tc_mm, "matmul_f16_f32",        SPV_DOT2(matmul_f16_f32),        sizeof(vk_mat_mat_push_constants), 3);
+             // BF16 - no dot2
+             sg_create({GGML_TYPE_BF16, GGML_TYPE_BF16, false, false}, tc_mm, "matmul_bf16", BF16_MATMUL_SHADERS(matmul_bf16_native, matmul_bf16), sizeof(vk_mat_mat_push_constants), 3);
++            sg_create({GGML_TYPE_BF16, GGML_TYPE_F32, false, false}, tc_mm, "matmul_bf16_f32", MATMUL_SHADERS(matmul_bf16_f32), sizeof(vk_mat_mat_push_constants), 3);
+
+             for (const auto type : non_lut_quant_types) {
+                 sg_create_quant({type, GGML_TYPE_F32, false, true},  tc_mmq, "matmul_quant_f32_f16acc", SPV_DOT2_F16ACC(matmul_quant_f32), sizeof(vk_mat_mat_push_constants), 3);
+                 sg_create_quant({type, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_quant_f32",        SPV_DOT2(matmul_quant_f32),        sizeof(vk_mat_mat_push_constants), 3);
+@@ -3841,8 +3845,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F32, true, true},  tc_id, "matmul_id_subgroup_f16_f32_f16acc", SPV_DOT2_F16ACC(matmul_id_subgroup_f16_f32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F32, true, false}, tc_id, "matmul_id_subgroup_f16_f32",        SPV_DOT2(matmul_id_subgroup_f16_f32),        sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
+                 // BF16 id - no dot2
+                 sg_create({GGML_TYPE_BF16, GGML_TYPE_BF16, true, false}, tc_id, "matmul_id_subgroup_bf16", BF16_MATMUL_SHADERS(matmul_id_subgroup_bf16_native, matmul_id_subgroup_bf16), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
++                sg_create({GGML_TYPE_BF16, GGML_TYPE_F32, true, false}, tc_id, "matmul_id_subgroup_bf16_f32", MATMUL_SHADERS(matmul_id_subgroup_bf16_f32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
+                 for (const auto type : non_lut_quant_types) {
+                     sg_create_quant({type, GGML_TYPE_F32, true, true},  tc_mmqid, "matmul_id_subgroup_quant_f32_f16acc", SPV_DOT2_F16ACC(matmul_id_subgroup_quant_f32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size);
+                     sg_create_quant({type, GGML_TYPE_F32, true, false}, tc_mmqid, "matmul_id_subgroup_quant_f32",        SPV_DOT2(matmul_id_subgroup_quant_f32),        sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size);
+                 }
+@@ -3863,8 +3868,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F32, true, true},  tc_mm, "matmul_id_f16_f32_f16acc", SPV_DOT2_F16ACC(matmul_id_f16_f32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F32, true, false}, tc_mm, "matmul_id_f16_f32",        SPV_DOT2(matmul_id_f16_f32),        sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 // BF16 id - no dot2
+                 sg_create({GGML_TYPE_BF16, GGML_TYPE_BF16, true, false}, tc_mm, "matmul_id_bf16", BF16_MATMUL_SHADERS(matmul_id_bf16_native, matmul_id_bf16), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
++                sg_create({GGML_TYPE_BF16, GGML_TYPE_F32, true, false}, tc_mm, "matmul_id_bf16_f32", MATMUL_SHADERS(matmul_id_bf16_f32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 for (const auto type : non_lut_quant_types) {
+                     sg_create_quant({type, GGML_TYPE_F32, true, true},  tc_mmqid, "matmul_id_quant_f32_f16acc", SPV_DOT2_F16ACC(matmul_id_quant_f32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                     sg_create_quant({type, GGML_TYPE_F32, true, false}, tc_mmqid, "matmul_id_quant_f32",        SPV_DOT2(matmul_id_quant_f32),        sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 }
+@@ -3908,8 +3914,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             sg_create({GGML_TYPE_F32, GGML_TYPE_F16, false, false}, tc_mm, "matmul_f32_f16", MATMUL_SHADERS(matmul_f32_f16_fp32), sizeof(vk_mat_mat_push_constants), 3);
+             sg_create({GGML_TYPE_F16, GGML_TYPE_F16, false, false}, tc_mm, "matmul_f16",     MATMUL_SHADERS(matmul_f16_fp32),     sizeof(vk_mat_mat_push_constants), 3);
+             sg_create({GGML_TYPE_F16, GGML_TYPE_F32, false, false}, tc_mm, "matmul_f16_f32", MATMUL_SHADERS(matmul_f16_f32_fp32), sizeof(vk_mat_mat_push_constants), 3);
+             sg_create({GGML_TYPE_BF16, GGML_TYPE_BF16, false, false}, tc_mm, "matmul_bf16",  BF16_MATMUL_SHADERS(matmul_bf16_native_fp32, matmul_bf16_fp32),    sizeof(vk_mat_mat_push_constants), 3);
++            sg_create({GGML_TYPE_BF16, GGML_TYPE_F32, false, false}, tc_mm, "matmul_bf16_f32",  MATMUL_SHADERS(matmul_bf16_f32_fp32),    sizeof(vk_mat_mat_push_constants), 3);
+
+             for (const auto type : non_lut_quant_types) {
+                 sg_create_quant({type, GGML_TYPE_F32, false, false}, tc_mmq, "matmul_quant_f32", MATMUL_SHADERS(matmul_quant_f32_fp32), sizeof(vk_mat_mat_push_constants), 3);
+             }
+@@ -3947,8 +3954,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                 sg_create({GGML_TYPE_F32, GGML_TYPE_F32, true, false}, tc_id, "matmul_id_subgroup_f32_f32", MATMUL_SHADERS(matmul_id_subgroup_f32_f32_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F16, true, false}, tc_id, "matmul_id_subgroup_f16",     MATMUL_SHADERS(matmul_id_subgroup_f16_fp32),     sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F32, true, false}, tc_id, "matmul_id_subgroup_f16_f32", MATMUL_SHADERS(matmul_id_subgroup_f16_f32_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
+                 sg_create({GGML_TYPE_BF16, GGML_TYPE_BF16, true, false}, tc_id, "matmul_id_subgroup_bf16",  BF16_MATMUL_SHADERS(matmul_id_subgroup_bf16_native_fp32, matmul_id_subgroup_bf16_fp32),    sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
++                sg_create({GGML_TYPE_BF16, GGML_TYPE_F32, true, false}, tc_id, "matmul_id_subgroup_bf16_f32",  MATMUL_SHADERS(matmul_id_subgroup_bf16_f32_fp32),    sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size_16);
+                 for (const auto type : non_lut_quant_types) {
+                     sg_create_quant({type, GGML_TYPE_F32, true, false}, tc_mmqid, "matmul_id_subgroup_quant_f32", MATMUL_SHADERS(matmul_id_subgroup_quant_f32_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, mul_mat_subgroup_size);
+                 }
+         #define X_SG_ID_SUB_FP32(TYPE, tstr) \
+@@ -3960,8 +3968,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                 sg_create({GGML_TYPE_F32, GGML_TYPE_F32, true, false}, tc_mm, "matmul_id_f32_f32", MATMUL_SHADERS(matmul_id_f32_f32_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F16, true, false}, tc_mm, "matmul_id_f16",     MATMUL_SHADERS(matmul_id_f16_fp32),     sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 sg_create({GGML_TYPE_F16, GGML_TYPE_F32, true, false}, tc_mm, "matmul_id_f16_f32", MATMUL_SHADERS(matmul_id_f16_f32_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 sg_create({GGML_TYPE_BF16, GGML_TYPE_BF16, true, false}, tc_mm, "matmul_id_bf16",  BF16_MATMUL_SHADERS(matmul_id_bf16_native_fp32, matmul_id_bf16_fp32),    sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
++                sg_create({GGML_TYPE_BF16, GGML_TYPE_F32, true, false}, tc_mm, "matmul_id_bf16_f32",  MATMUL_SHADERS(matmul_id_bf16_f32_fp32),    sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 for (const auto type : non_lut_quant_types) {
+                     sg_create_quant({type, GGML_TYPE_F32, true, false}, tc_mmqid, "matmul_id_quant_f32", MATMUL_SHADERS(matmul_id_quant_f32_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count);
+                 }
+         #define X_SG_ID_FP32(TYPE, tstr) \
+@@ -3988,11 +3997,13 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+         auto tc_bf16_id_filtered = filter_tc(tc_bf16_fb, GGML_TYPE_BF16, true);
+         spec_fn_t bf16_spec = [&](const std::vector<uint32_t>& wt, bool a) { return ggml_vk_mul_mm_spec(wt, a); };
+         if (!tc_bf16_filtered.empty()) {
+             create_mm_pipelines({GGML_TYPE_BF16, GGML_TYPE_BF16, false, false}, tc_bf16_filtered, "matmul_bf16", BF16_MATMUL_SHADERS(matmul_bf16_native_fp32, matmul_bf16_fp32), sizeof(vk_mat_mat_push_constants), 3, bf16_spec);
++            create_mm_pipelines({GGML_TYPE_BF16, GGML_TYPE_F32, false, false}, tc_bf16_filtered, "matmul_bf16_f32", MATMUL_SHADERS(matmul_bf16_f32_fp32), sizeof(vk_mat_mat_push_constants), 3, bf16_spec);
+         }
+         if (!tc_bf16_id_filtered.empty()) {
+             create_mm_pipelines({GGML_TYPE_BF16, GGML_TYPE_BF16, true, false}, tc_bf16_id_filtered, "matmul_id_bf16", BF16_MATMUL_SHADERS(matmul_id_bf16_native_fp32, matmul_id_bf16_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, bf16_spec);
++            create_mm_pipelines({GGML_TYPE_BF16, GGML_TYPE_F32, true, false}, tc_bf16_id_filtered, "matmul_id_bf16_f32", MATMUL_SHADERS(matmul_id_bf16_f32_fp32), sizeof(vk_mat_mat_id_push_constants), mul_mat_id_param_count, bf16_spec);
+         }
+     }
+
+     // Set up tile selector functions, only when the device is created. Other threads may be using them after that.
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp
+index 396ea9e..04951bd 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm.comp
+@@ -191,9 +191,9 @@ layout (constant_id = 7) const uint TM = 4;
+ layout (constant_id = 8) const uint TN = 2;
+ layout (constant_id = 9) const uint TK = 1;  // Only needed for coopmat
+ layout (constant_id = 10) const uint WARP = 32;
+
+-#if defined(DATA_A_F32) || defined(DATA_A_F16)
++#if defined(DATA_A_F32) || defined(DATA_A_F16) || (defined(DATA_A_BF16) && !defined(COOPMAT))
+ #define BK 32
+ #define BK_STEP 4
+ #else
+ layout (constant_id = 3) const uint BK = 16;  // Assumed to be 32 if working with a quant
+@@ -392,9 +392,9 @@ void main() {
+         sums[i] = coopmat<ACC_TYPE, gl_ScopeSubgroup, TM, TN, gl_MatrixUseAccumulator>(0.0f);
+     }
+ #else
+     ACC_TYPEV2 sums[WMITER * TM * WNITER * TN/2];
+-#if defined(DATA_A_F32) || defined(DATA_A_F16)
++#if defined(DATA_A_F32) || defined(DATA_A_F16) || (defined(DATA_A_BF16) && !defined(COOPMAT))
+     FLOAT_TYPEV4 cache_a[WMITER * TM];
+     FLOAT_TYPEV4 cache_b;
+ #else
+     FLOAT_TYPEV2 cache_a[WMITER * TM];
+@@ -452,9 +452,9 @@ void main() {
+         [[unroll]] for (uint i = 0; i < BK / BK_STEP; i++) {
+             // Load from shared into cache
+             [[unroll]] for (uint wsir = 0; wsir < WMITER; wsir++) {
+                 [[unroll]] for (uint j = 0; j < TM; j++) {
+-                #if defined(DATA_A_F32) || defined(DATA_A_F16)
++                #if defined(DATA_A_F32) || defined(DATA_A_F16) || (defined(DATA_A_BF16) && !defined(COOPMAT))
+                     cache_a[wsir * TM + j].xy = buf_a[(warp_r * WM + wsir * WSUBM + tiwr * TM + j) * SHMEM_STRIDE + 2 * i    ];
+                     cache_a[wsir * TM + j].zw = buf_a[(warp_r * WM + wsir * WSUBM + tiwr * TM + j) * SHMEM_STRIDE + 2 * i + 1];
+                 #else
+                     cache_a[wsir * TM + j] = buf_a[(warp_r * WM + wsir * WSUBM + tiwr * TM + j) * SHMEM_STRIDE + i];
+@@ -463,9 +463,9 @@ void main() {
+             }
+
+             [[unroll]] for (uint wsic = 0; wsic < WNITER; wsic++) {
+                 [[unroll]] for (uint cc = 0; cc < TN; cc++) {
+-                #if defined(DATA_A_F32) || defined(DATA_A_F16)
++                #if defined(DATA_A_F32) || defined(DATA_A_F16) || (defined(DATA_A_BF16) && !defined(COOPMAT))
+                     cache_b.xy = buf_b[(warp_c * WN + wsic * WSUBN + tiwc * TN + cc) * SHMEM_STRIDE + 2 * i    ];
+                     cache_b.zw = buf_b[(warp_c * WN + wsic * WSUBN + tiwc * TN + cc) * SHMEM_STRIDE + 2 * i + 1];
+                 #else
+                     cache_b = buf_b[(warp_c * WN + wsic * WSUBN + tiwc * TN + cc) * SHMEM_STRIDE + i];
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
+index 2dc2030..cfb31a9 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mm_funcs.glsl
+@@ -751,12 +751,20 @@ void load_b_to_shmem(const uint pos_b, const uint row, const uint col, const uin
+ #endif
+     const uint idx = pos_b + col * p.stride_b + row * 2;
+     const uint buf_idx = col * SHMEM_STRIDE + row;
+     if (idx_n < p.N && block + row * 2 + 1 < end_k) {
++#if defined(DATA_B_BF16)
+         buf_b[buf_idx] = FLOAT_TYPEV2(TO_FLOAT_TYPE(data_b_scalar[idx]),
+                                         TO_FLOAT_TYPE(data_b_scalar[idx + 1]));
++#else
++        buf_b[buf_idx] = FLOAT_TYPEV2(data_b_scalar[idx], data_b_scalar[idx + 1]);
++#endif
+     } else if (idx_n < p.N && block + row * 2 < end_k) {
++#if defined(DATA_B_BF16)
+         buf_b[buf_idx] = FLOAT_TYPEV2(TO_FLOAT_TYPE(data_b_scalar[idx]), 0.0f);
++#else
++        buf_b[buf_idx] = FLOAT_TYPEV2(data_b_scalar[idx], 0.0f);
++#endif
+     } else {
+         buf_b[buf_idx] = FLOAT_TYPEV2(0.0f);
+     }
+ }
+@@ -794,14 +802,22 @@ void load_b_to_shmem(const uint pos_b, const uint row, const uint col, const uin
+     const uint buf_idx = col * SHMEM_STRIDE + row;
+     if (row_i < _ne1 && block + row * 2 + 1 < end_k) {
+         const u16vec2 row_idx = row_ids[col];
+         const uint idx = pos_b + row_idx.y * p.batch_stride_b + (row_idx.x % p.ne11) * p.stride_b + row * 2;
++#if defined(DATA_B_BF16)
+         buf_b[buf_idx] = FLOAT_TYPEV2(TO_FLOAT_TYPE(data_b_scalar[idx]),
+                                         TO_FLOAT_TYPE(data_b_scalar[idx + 1]));
++#else
++        buf_b[buf_idx] = FLOAT_TYPEV2(data_b_scalar[idx], data_b_scalar[idx + 1]);
++#endif
+     } else if (row_i < _ne1 && block + row * 2 < end_k) {
+         const u16vec2 row_idx = row_ids[col];
+         const uint idx = pos_b + row_idx.y * p.batch_stride_b + (row_idx.x % p.ne11) * p.stride_b + row * 2;
++#if defined(DATA_B_BF16)
+         buf_b[buf_idx] = FLOAT_TYPEV2(TO_FLOAT_TYPE(data_b_scalar[idx]), 0.0f);
++#else
++        buf_b[buf_idx] = FLOAT_TYPEV2(data_b_scalar[idx], 0.0f);
++#endif
+     } else {
+         buf_b[buf_idx] = FLOAT_TYPEV2(0.0f);
+     }
+ }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index 5a8c71e..7965c73 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -265,8 +265,11 @@ void matmul_shaders(bool fp16, MatMulIdType matmul_id_type, bool coopmat, bool c
+         // If bfloat16 is not supported, then only compile the scalar (promote to fp32) shader
+         {
+             if (!dot2) {
+                 string_to_spv_dst(shader_name + "_bf16", source_name, merge_maps(merge_maps(base_dict, float_type_dict_bf16), {{"TO_FLOAT_TYPE", to_float_type}, {"DATA_A_BF16", "1"}, {"LOAD_VEC_A", load_vec_a}, {"LOAD_VEC_B", "4"}, {"B_TYPE", coopmat2 ? "bfloat16_t" : "u16vec4"}, {"B_TYPE_SCALAR", coopmat2 ? "bfloat16_t" : "uint16_t"}, {"B_TYPEV4", "bf16vec4"}, {"D_TYPE", "float"}, {"B_IS_FLOAT", "1"}, {"DATA_B_BF16", "1"}}));
++                if (!coopmat && !coopmat2) {
++                    string_to_spv_dst(shader_name + "_bf16_f32", source_name, merge_maps(merge_maps(base_dict, float_type_dict_bf16), {{"TO_FLOAT_TYPE", to_float_type}, {"DATA_A_BF16", "1"}, {"LOAD_VEC_A", load_vec_a}, {"LOAD_VEC_B", "4"}, {"B_TYPE", "vec4"}, {"B_TYPE_SCALAR", "float"}, {"B_TYPEV4", "vec4"}, {"D_TYPE", "float"}, {"B_IS_FLOAT", "1"}}));
++                }
+             }
+         }
+
+         // Native bf16 buffers: TO_FLOAT_TYPE is the identity macro, so the

@@ -1441,8 +1441,8 @@ fn run_recommend(args: RecommendArgs) -> ExitCode {
         &manifest,
         args.repo.as_deref(),
         profile.as_ref(),
+        args.doctor_json.as_deref(),
     );
-    report.saved_doctor = args.doctor_json.is_some();
     if let Some(root) = &args.checkout
         && let Err(e) = recommend::check_checkout(
             &mut report,

@@ -536,6 +536,7 @@ fn build_next_commands(
     profile: Option<&ProfileSummary>,
     applicable: &[MatchedPatch],
     checkout_commit: Option<&str>,
+    doctor_json: Option<&Path>,
 ) -> Vec<String> {
     let mut cmds = Vec::new();
     let Some(repo) = repo_filter else {
@@ -569,14 +570,24 @@ fn build_next_commands(
         return cmds;
     };
     let Some(head) = checkout_commit else {
-        cmds.push(format!(
-            "vk-evolve recommend --repo {repo} --checkout <source-root>{}",
-            if profile.is_some() {
-                " --profile-log <log>"
+        let mut follow = format!(
+            "vk-evolve recommend --repo {repo} --checkout <source-root> --gpu {}",
+            gpu.index
+        );
+        if let Some(path) = doctor_json {
+            // Replay runs on this host even when the saved report describes another OS.
+            let path = path.to_string_lossy();
+            let quoted = if cfg!(windows) {
+                path.replace('\'', "''")
             } else {
-                ""
-            }
-        ));
+                path.replace('\'', "'\\''")
+            };
+            follow.push_str(&format!(" --doctor-json '{quoted}'"));
+        }
+        if profile.is_some() {
+            follow.push_str(" --profile-log <log>");
+        }
+        cmds.push(follow);
         return cmds;
     };
     let revision = &head[..7];
@@ -645,6 +656,7 @@ pub fn build_recommendation(
     manifest: &PatchManifest,
     repo_filter: Option<&str>,
     profile: Option<&ProfileSummary>,
+    doctor_json: Option<&Path>,
 ) -> RecommendReport {
     let base_url = manifest.raw_base_url.trim_end_matches('/');
     let environment_checks = build_environment_checks(gpu, os, repo_filter);
@@ -718,7 +730,9 @@ pub fn build_recommendation(
         }
     });
 
-    let next_commands = build_next_commands(gpu, os, repo_filter, profile, &applicable, None);
+    let next_commands = build_next_commands(
+        gpu, os, repo_filter, profile, &applicable, None, doctor_json,
+    );
 
     RecommendReport {
         schema_version: 1,
@@ -728,7 +742,7 @@ pub fn build_recommendation(
         repo_filter: repo_filter.map(str::to_string),
         profile_context,
         environment_checks,
-        saved_doctor: false,
+        saved_doctor: doctor_json.is_some(),
         checkout_commit: None,
         skipped_patches: Vec::new(),
         applicable_patches: applicable,
@@ -799,6 +813,7 @@ pub fn check_checkout(
         profile,
         &report.applicable_patches,
         Some(&head),
+        None,
     );
     report.checkout_commit = Some(head);
     Ok(())
@@ -1057,7 +1072,7 @@ mod tests {
         );
 
         let report =
-            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None);
+            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None, None);
         let merged_ids: Vec<&str> = report
             .merged_upstream
             .iter()
@@ -1107,7 +1122,7 @@ mod tests {
         );
 
         let report =
-            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None);
+            build_recommendation(&gpu, "linux", "x86_64", &manifest, Some("llama.cpp"), None, None);
         let app_ids: Vec<&str> = report
             .applicable_patches
             .iter()
@@ -1152,6 +1167,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             None,
+            None,
         );
         assert!(
             report_win
@@ -1172,7 +1188,8 @@ mod tests {
                 Some("llama.cpp"),
                 None,
                 &report_win.applicable_patches,
-                Some("1234567")
+                Some("1234567"),
+                None,
             )
             .iter()
             .any(|c| c.contains("try { $env:VK_INSTANCE_LAYERS=")
@@ -1185,6 +1202,7 @@ mod tests {
             "x86_64",
             &manifest,
             Some("llama.cpp"),
+            None,
             None,
         );
         assert!(
@@ -1210,6 +1228,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         let patch = report
             .applicable_patches
@@ -1289,6 +1308,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         assert_eq!(report.applicable_patches[0].id, "llama-tg128-rdna2");
         assert_eq!(
@@ -1353,6 +1373,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         assert!(report.next_commands.is_empty());
     }
@@ -1378,6 +1399,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         assert!(
             !report_llama
@@ -1387,9 +1409,9 @@ mod tests {
         );
 
         let report_all =
-            build_recommendation(&gpu, "linux", "x86_64", &manifest, None, Some(&profile));
+            build_recommendation(&gpu, "linux", "x86_64", &manifest, None, Some(&profile), None);
         assert!(report_all.next_commands.is_empty());
-        let unfiltered = build_recommendation(&gpu, "linux", "x86_64", &manifest, None, None);
+        let unfiltered = build_recommendation(&gpu, "linux", "x86_64", &manifest, None, None, None);
         assert!(unfiltered.next_commands.is_empty());
         let whisper_batch = report_all
             .applicable_patches
@@ -1408,6 +1430,7 @@ mod tests {
             "x86_64",
             &manifest,
             Some("whisper.cpp"),
+            None,
             None,
         );
         assert!(
@@ -1449,6 +1472,7 @@ mod tests {
             &manifest,
             Some("llama.cpp"),
             Some(&profile),
+            None,
         );
         let ctx = report.profile_context.expect("profile context present");
         assert!(!ctx.signature_detail);
@@ -1470,6 +1494,7 @@ mod tests {
             &manifest,
             Some("whisper.cpp"),
             None,
+            None,
         );
         assert!(
             build_next_commands(
@@ -1478,7 +1503,8 @@ mod tests {
                 Some("whisper.cpp"),
                 None,
                 &report.applicable_patches,
-                Some("1234567")
+                Some("1234567"),
+                None,
             )
             .iter()
             .any(|c| c.contains("(1234567)"))

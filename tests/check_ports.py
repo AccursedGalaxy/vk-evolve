@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,23 @@ def check(binary, source, tmp):
     assert unchecked["checkout_commit"] is None
     assert all(p["compatibility"] == "unchecked" for p in unchecked["applicable_patches"])
     assert all("apply " not in c and " checkout " not in c for c in unchecked["next_commands"])
+
+    saved = tmp / "user's devices.json"
+    saved.write_text(json.dumps(dict(os="linux", arch="x86_64", vulkan=dict(
+        available=True, devices=[GPU, dict(GPU, index=1)]
+    ))))
+    replay = json.loads(subprocess.check_output(
+        [binary, "recommend", "--repo", "llama.cpp", "--doctor-json", saved, "--gpu", "1", "--json"],
+        cwd=tmp,
+    ))
+    follow = next(c for c in replay["next_commands"] if c.startswith("vk-evolve recommend "))
+    args = shlex.split(follow)
+    args[0] = binary
+    args[args.index("<source-root>")] = source
+    assert "--doctor-json" in args and "--gpu" in args
+    checked = json.loads(subprocess.check_output([*args, "--json"], cwd=tmp))
+    assert checked["saved_doctor"] and checked["gpu"]["index"] == 1
+    assert checked["checkout_commit"] == PIN
 
     report = json.loads(subprocess.check_output([*cmd, "--checkout", source], cwd=tmp))
     assert report["saved_doctor"] and report["checkout_commit"] == PIN

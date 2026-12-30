@@ -91,6 +91,14 @@ pub struct PatchMatch {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct MaskedPrefill {
+    head_dim: u64,
+    query_rows: u64,
+    min_kv: u64,
+    max_kv: u64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PatchEntry {
     pub id: String,
     pub repo: String,
@@ -108,6 +116,7 @@ pub struct PatchEntry {
     pub target_types: Vec<String>,
     #[serde(default)]
     pub batch_mode: BatchMode,
+    pub masked_prefill: Option<MaskedPrefill>,
     pub expected_gain: String,
     pub verification: VerificationLevel,
     pub verified_on: Vec<String>,
@@ -265,7 +274,11 @@ fn matches_gpu(rules: &PatchMatch, gpu: &DeviceReport, os: &str) -> bool {
     true
 }
 
-fn build_environment_checks(gpu: &DeviceReport, os: &str) -> Vec<EnvironmentCheck> {
+fn build_environment_checks(
+    gpu: &DeviceReport,
+    os: &str,
+    repo_filter: Option<&str>,
+) -> Vec<EnvironmentCheck> {
     let mut checks = Vec::new();
     let name_lower = gpu.name.to_ascii_lowercase();
     let driver_lower = gpu.driver_name.to_ascii_lowercase();
@@ -289,8 +302,9 @@ fn build_environment_checks(gpu: &DeviceReport, os: &str) -> Vec<EnvironmentChec
         checks.push(EnvironmentCheck {
             severity: "warning".to_string(),
             id: "microsoft-dozen".to_string(),
-            message: "Microsoft Dozen (D3D12-to-Vulkan) layer detected; compute speed can drop sharply."
-                .to_string(),
+            message:
+                "Microsoft Dozen (D3D12-to-Vulkan) layer detected; compute speed can drop sharply."
+                    .to_string(),
             action: Some("Install native AMD, Intel, or NVIDIA Vulkan drivers.".to_string()),
         });
     }
@@ -340,7 +354,11 @@ fn build_environment_checks(gpu: &DeviceReport, os: &str) -> Vec<EnvironmentChec
         });
     }
 
-    if gpu.vendor_id == 0x8086 && gpu.device_id == 0x56A0 && os.eq_ignore_ascii_case("windows") {
+    if gpu.vendor_id == 0x8086
+        && gpu.device_id == 0x56A0
+        && os.eq_ignore_ascii_case("windows")
+        && repo_filter.is_none_or(|r| r.eq_ignore_ascii_case("llama.cpp"))
+    {
         checks.push(EnvironmentCheck {
             severity: "tip".to_string(),
             id: "intel-a770-windows-fa0".to_string(),
@@ -380,6 +398,12 @@ fn parse_dim_n(tokens: &[&str]) -> Option<u64> {
     None
 }
 
+fn attention_dims(tokens: &[&str], prefix: &str) -> Option<(u64, u64)> {
+    let shape = tokens.iter().find_map(|t| t.strip_prefix(prefix))?;
+    let mut dims = shape.trim_end_matches(',').strip_suffix(')')?.split(',');
+    Some((dims.next()?.parse().ok()?, dims.next()?.parse().ok()?))
+}
+
 fn signature_matches_entry(sig: &str, entry: &PatchEntry) -> bool {
     let tokens: Vec<&str> = sig.split_whitespace().collect();
     if tokens.is_empty() {
@@ -414,6 +438,20 @@ fn signature_matches_entry(sig: &str, entry: &PatchEntry) -> bool {
             .skip(1)
             .any(|tok| type_targets.contains(&tok.to_ascii_lowercase()));
         if !has_type {
+            return false;
+        }
+    }
+
+    if let Some(rule) = &entry.masked_prefill {
+        let Some((width, kv)) = attention_dims(&tokens, "k(") else {
+            return false;
+        };
+        if width != rule.head_dim
+            || !(rule.min_kv..=rule.max_kv).contains(&kv)
+            || attention_dims(&tokens, "q(") != Some((width, rule.query_rows))
+            || attention_dims(&tokens, "v(") != Some((width, kv))
+            || !attention_dims(&tokens, "m(").is_some_and(|(cols, rows)| cols > 0 && rows > 0)
+        {
             return false;
         }
     }
@@ -476,15 +514,18 @@ fn build_next_commands(
     applicable: &[MatchedPatch],
 ) -> Vec<String> {
     let mut cmds = Vec::new();
+    let Some(repo) = repo_filter else {
+        return cmds;
+    };
     let is_windows = os.eq_ignore_ascii_case("windows");
 
     if profile.is_none() {
-        if repo_filter.is_some_and(|r| r.eq_ignore_ascii_case("whisper.cpp")) {
+        if repo.eq_ignore_ascii_case("whisper.cpp") {
             cmds.push(
                 "vk-evolve profile --workload whisper-custom -- whisper-cli -m models/<model>.bin -f samples/jfk.wav -t 8"
                     .to_string(),
             );
-        } else {
+        } else if repo.eq_ignore_ascii_case("llama.cpp") {
             cmds.push(
                 "vk-evolve profile -- llama-bench -m <model>.gguf -fa 1 -p 512,2048 -n 128 -d 0,4096 -r 1 --delay 1"
                     .to_string(),
@@ -501,7 +542,7 @@ fn build_next_commands(
     };
 
     let Some(top) = top_candidate else {
-        if profile.is_none() {
+        if profile.is_none() && repo.eq_ignore_ascii_case("llama.cpp") {
             cmds.push(format!("vk-evolve bench --gpu {}", gpu.index));
         }
         return cmds;
@@ -520,7 +561,9 @@ fn build_next_commands(
             .unwrap_or("MUL_MAT");
         if is_windows {
             cmds.push(format!(
-                "$env:VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'; .\\test-backend-ops.exe test -b Vulkan{} -o {op_hint} -p '<narrow-regex>'",
+                "& {{ $previous=$env:VK_INSTANCE_LAYERS; try {{ $env:VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'; \
+                 .\\test-backend-ops.exe test -b Vulkan{} -o {op_hint} -p '<narrow-regex>' \
+                 }} finally {{ $env:VK_INSTANCE_LAYERS=$previous }} }}",
                 gpu.index
             ));
             cmds.push(format!(
@@ -556,7 +599,7 @@ pub fn build_recommendation(
     profile: Option<&ProfileSummary>,
 ) -> RecommendReport {
     let base_url = manifest.raw_base_url.trim_end_matches('/');
-    let environment_checks = build_environment_checks(gpu, os);
+    let environment_checks = build_environment_checks(gpu, os, repo_filter);
 
     let mut applicable = Vec::new();
     let mut merged = Vec::new();
@@ -676,11 +719,7 @@ fn print_patch_block(p: &MatchedPatch) {
 }
 
 pub fn print_human(report: &RecommendReport) {
-    let arch_label = report
-        .gpu
-        .architecture
-        .as_deref()
-        .unwrap_or("unknown-arch");
+    let arch_label = report.gpu.architecture.as_deref().unwrap_or("unknown-arch");
     let bf16_label = match report.gpu.bf16 {
         Some(true) => "yes",
         Some(false) => "no",
@@ -751,14 +790,13 @@ pub fn print_human(report: &RecommendReport) {
         );
         for p in &report.merged_upstream {
             let commit = p.merged_commit.as_deref().unwrap_or("merged");
-            println!(
-                "  - {} ({}, commit {}): {}",
-                p.id, p.repo, commit, p.title
-            );
+            println!("  - {} ({}, commit {}): {}", p.id, p.repo, commit, p.title);
         }
     }
 
-    if !report.next_commands.is_empty() {
+    if report.repo_filter.is_none() {
+        println!("\nUse --repo llama.cpp or --repo whisper.cpp to see commands for that runtime.");
+    } else if !report.next_commands.is_empty() {
         println!("\nNext commands:");
         for cmd in &report.next_commands {
             println!("  {cmd}");
@@ -897,7 +935,9 @@ mod tests {
             report
                 .next_commands
                 .iter()
-                .any(|c| c.contains("--llama-bench") && c.contains("--compare") && c.contains("--model"))
+                .any(|c| c.contains("--llama-bench")
+                    && c.contains("--compare")
+                    && c.contains("--model"))
         );
     }
 
@@ -936,10 +976,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn matches_windows_a770_patch_only_on_windows_intel_a770() {
-        let manifest = load_manifest(None).unwrap();
-        let a770_win = make_gpu(
+    fn a770() -> DeviceReport {
+        make_gpu(
             "Intel(R) Arc(TM) A770 Graphics",
             "Intel",
             0x8086,
@@ -950,7 +988,13 @@ mod tests {
             false,
             Some(false),
             Some("INTEL_ARC_ALCHEMIST"),
-        );
+        )
+    }
+
+    #[test]
+    fn matches_windows_a770_patch_only_on_windows_intel_a770() {
+        let manifest = load_manifest(None).unwrap();
+        let a770_win = a770();
 
         let report_win = build_recommendation(
             &a770_win,
@@ -976,7 +1020,8 @@ mod tests {
             report_win
                 .next_commands
                 .iter()
-                .any(|c| c.contains("$env:VK_INSTANCE_LAYERS"))
+                .any(|c| c.contains("try { $env:VK_INSTANCE_LAYERS=")
+                    && c.contains("finally { $env:VK_INSTANCE_LAYERS=$previous"))
         );
 
         let report_linux = build_recommendation(
@@ -993,6 +1038,56 @@ mod tests {
                 .iter()
                 .any(|p| p.id == "llama-flash-attn-a770")
         );
+    }
+
+    #[test]
+    fn a770_baseline_has_no_eligible_attention_shapes() {
+        let manifest = load_manifest(None).unwrap();
+        let entry: LeaderboardEntry = serde_json::from_str(include_str!(
+            "../results/leaderboard/intel-arc-a770-windows-llama.json"
+        ))
+        .unwrap();
+        let profile = entry.profile.unwrap();
+        let report = build_recommendation(
+            &a770(),
+            "windows",
+            "x86_64",
+            &manifest,
+            Some("llama.cpp"),
+            Some(&profile),
+        );
+        let patch = report
+            .applicable_patches
+            .iter()
+            .find(|p| p.id == "llama-flash-attn-a770")
+            .unwrap();
+        assert_eq!(patch.matched_profile_share_pct, Some(0.0));
+        assert!(report.next_commands.is_empty());
+    }
+
+    #[test]
+    fn a770_requires_masked_prefill_in_the_patched_kv_range() {
+        let manifest = load_manifest(None).unwrap();
+        let patch = manifest
+            .patches
+            .iter()
+            .find(|p| p.id == "llama-flash-attn-a770")
+            .unwrap();
+        for (width, rows, kv, mask, expected) in [
+            (128, 512, 2048, 2048, true),
+            (128, 512, 16384, 16384, true),
+            (128, 512, 2047, 2047, false),
+            (128, 512, 16385, 16385, false),
+            (128, 1, 4608, 4608, false),
+            (128, 512, 4608, 0, false),
+            (64, 512, 4608, 4608, false),
+        ] {
+            let sig = format!(
+                "FLASH_ATTN_EXT dst({width},16,{rows},1),  q({width},{rows},16,1),  k({width},{kv},2,1),  v({width},{kv},2,1),  m({mask},{rows},1,1)"
+            );
+            assert_eq!(signature_matches_entry(&sig, patch), expected, "{sig}");
+        }
+        assert!(!signature_matches_entry("FLASH_ATTN_EXT", patch));
     }
 
     #[test]
@@ -1138,6 +1233,9 @@ mod tests {
 
         let report_all =
             build_recommendation(&gpu, "linux", "x86_64", &manifest, None, Some(&profile));
+        assert!(report_all.next_commands.is_empty());
+        let unfiltered = build_recommendation(&gpu, "linux", "x86_64", &manifest, None, None);
+        assert!(unfiltered.next_commands.is_empty());
         let whisper_batch = report_all
             .applicable_patches
             .iter()
@@ -1149,26 +1247,19 @@ mod tests {
     #[test]
     fn whisper_repo_filter_suggests_whisper_profiling_command() {
         let manifest = load_manifest(None).unwrap();
-        let gpu = make_gpu(
-            "AMD Radeon RX 6800 XT (RADV NAVI21)",
-            "AMD",
-            0x1002,
-            0x73BF,
-            "radv",
-            false,
-            true,
-            false,
-            Some(false),
-            Some("AMD_RDNA2"),
-        );
-
         let report = build_recommendation(
-            &gpu,
-            "linux",
+            &a770(),
+            "windows",
             "x86_64",
             &manifest,
             Some("whisper.cpp"),
             None,
+        );
+        assert!(
+            !report
+                .environment_checks
+                .iter()
+                .any(|c| c.id == "intel-a770-windows-fa0")
         );
         assert!(
             report

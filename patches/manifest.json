@@ -257,6 +257,12 @@
       "target_ops": ["FLASH_ATTN_EXT"],
       "target_types": [],
       "batch_mode": "any",
+      "masked_prefill": {
+        "head_dim": 128,
+        "query_rows": 512,
+        "min_kv": 2048,
+        "max_kv": 16384
+      },
       "expected_gain": "+33.7% to +35.5% pp2048 at depth 4096 on Qwen2.5-3B Q4_K_M with FA enabled (Windows Arc A770)",
       "verification": "hardware_verified",
       "verified_on": [

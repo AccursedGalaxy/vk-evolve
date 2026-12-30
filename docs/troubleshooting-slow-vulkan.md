@@ -50,7 +50,7 @@ In the [community leaderboard](../results/leaderboard/README.md#throughput-with-
 A separate `GGML_VK_PERF_LOGGER=1` trace showed `FLASH_ATTN_EXT` taking **471.25 of 658.75 ms (71.5%)** in the measured `pp512` block at depth 4,096 because Windows Xe1 discrete GPUs fall back to the scalar Flash Attention path.
 
 What you can test on a Windows A770:
-- Compare `-fa 0` against `-fa 1` at your target context depth. On the tested `Qwen2.5-3B-Instruct Q4_K_M` workload at `d=4096`, stock `-fa 0` reached ~1,400 tokens/s vs. ~695 tokens/s for stock `-fa 1`.
+- Compare `-fa 0` against `-fa 1` at your target context depth. On the tested `Qwen2.5-3B-Instruct Q4_K_M` workload at `d=4096`, stock `-fa 0` reached about 1,400 tokens/s on `pp2048` vs. about 695 tokens/s for stock `-fa 1`.
 - Review the [masked scalar Flash Attention K/V staging report](../results/llama-flash-attn-a770.md) (+33.7% to +35.5% on `pp2048` at `d=4096` with `-fa 1` enabled).
 
 For Intel Arc B580 decode timings and `MUL_MAT_VEC` findings, see the [Intel Arc and AMD APUs guide](gpus/intel-arc-and-apus.md).
@@ -59,14 +59,14 @@ For Intel Arc B580 decode timings and `MUL_MAT_VEC` findings, see the [Intel Arc
 
 On AMD RX 7900 XTX (RDNA 3, Mesa RADV), Vulkan often matches or beats ROCm on single-token decode (`tg128`), yet prompt processing can trail ROCm WMMA sharply on `bf16` or `Q6_K` weights:
 
-- **`bf16` weights (4.6x to 5.8x gap):** In third-party RX 7900 XTX logs from `ggml-org/llama.cpp#34180`, `bf16` `MUL_MAT` accounted for 49.4% to 52.8% of logged Vulkan `MUL_MAT` time in `Q6_K` and `Q8_0` models. On Mesa 26.1+, test `RADV_EXPERIMENTAL=bfloat16` and check for `bf16: 1` in `ggml_vulkan` startup output. On Mesa 25.x or non-coopmat GPUs, see the [scalar `bf16` report](../results/llama-bf16-scalar.md). Full breakdown: [RDNA 3 `bf16` audit](../results/llama-rdna3-bf16-audit.md).
+- **Operator-level `bf16` `MUL_MAT` (4.6x to 5.8x gap vs. ROCm WMMA):** In a third-party RX 7900 XTX profile from `ggml-org/llama.cpp#34180`, `bf16` `MUL_MAT` operator throughput ran 4.6x to 5.8x slower than ROCm WMMA (rocBLAS) and accounted for 49.4% to 52.8% of logged Vulkan `MUL_MAT` time in `Q6_K` and `Q8_0` models (not an end-to-end `pp` figure). On Mesa 26.1+, test `RADV_EXPERIMENTAL=bfloat16` and check for `bf16: 1` in `ggml_vulkan` startup output. On Mesa 25.x or non-coopmat GPUs, see the [scalar `bf16` report](../results/llama-bf16-scalar.md). Full breakdown: [RDNA 3 `bf16` audit](../results/llama-rdna3-bf16-audit.md).
 - **`Q6_K` cooperative matrix:** Two statically verified patches for `mul_mmq_cm1.comp` await RX 7900 XTX timing in the [RDNA 3 `Q6_K` A/B test kit](../results/llama-rdna3-q6k-ab-kit.md).
 
 ## 5. AMD RDNA 2 non-coopmat prefill and decode
 
 RDNA 2 GPUs (`gfx1030` to `gfx1036`, including RX 6600 to 6900 XT and Steam Deck) lack `VK_KHR_cooperative_matrix`.
 
-- **Flash Attention:** The Wave32 scalar Flash Attention optimization (+6% to +19% prompt throughput on RX 6800 XT) merged upstream in [`llama.cpp` #34153](https://github.com/ggml-org/llama.cpp/pull/34153) (`50e24fd`). Update `llama.cpp` first if you are on an older build.
+- **Flash Attention:** The Wave32 scalar Flash Attention optimization merged upstream in [`llama.cpp` #34153](https://github.com/ggml-org/llama.cpp/pull/34153) (`50e24fd`). The original patch measured +6% to +19% prompt throughput on RX 6800 XT against `de96f03`. Update `llama.cpp` first if you are on an older build.
 - **Quantized prefill (`mul_mmq`), MoE (`MUL_MAT_ID`), and decode (`tg128`):** Measured RX 6800 XT patches and reproduction commands are documented in the [AMD RDNA 2 guide](gpus/amd-rdna2.md).
 
 ## 6. Pinpoint your exact bottleneck with `GGML_VK_PERF_LOGGER=1`

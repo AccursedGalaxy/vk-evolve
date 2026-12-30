@@ -293,13 +293,13 @@
       "target_ops": ["FLASH_ATTN_EXT", "SCALE"],
       "target_types": [],
       "batch_mode": "any",
-      "expected_gain": "-2.8% to -5.4% decode and batched-decode runtime (RX 6800 XT)",
+      "expected_gain": "-2.8% to -5.4% decode and batched-decode runtime (RX 6800 XT, standalone in whisper.cpp#4244)",
       "verification": "hardware_verified",
       "verified_on": [
         "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
       ],
       "conflicts_with": [],
-      "notes": "Cross-vendor graph optimization open upstream as whisper.cpp#4244; measured on RX 6800 XT only."
+      "notes": "Cross-vendor graph optimization open upstream as whisper.cpp#4244; standalone -2.8% to -5.4% decode numbers are recorded on PR #4244 while whisper-decoder-results.md reports the combined Opt 4 run (RX 6800 XT only)."
     },
     {
       "id": "whisper-norm-mul-add",

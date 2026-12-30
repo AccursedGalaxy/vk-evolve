@@ -158,6 +158,9 @@ pub struct MatchedPatch {
 pub struct ProfileContext {
     pub total_gpu_ms: f64,
     pub top_ops: Vec<String>,
+    pub signature_detail: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -581,10 +584,10 @@ fn build_next_commands(
             ));
         }
     } else if top.repo == "whisper.cpp" {
-        cmds.push(
-            "Compare stock vs. patched whisper-bench and whisper-cli built from the same base commit (45acbba) with ctest and VK_LAYER_KHRONOS_validation."
-                .to_string(),
-        );
+        cmds.push(format!(
+            "Compare stock vs. patched whisper-bench and whisper-cli built from the same base commit ({}) with ctest and VK_LAYER_KHRONOS_validation.",
+            top.base_commit
+        ));
     }
 
     cmds
@@ -662,14 +665,27 @@ pub fn build_recommendation(
         });
     }
 
-    let profile_context = profile.map(|p| ProfileContext {
-        total_gpu_ms: p.total_gpu_ms,
-        top_ops: p
-            .by_family
-            .iter()
-            .take(5)
-            .map(|op| format!("{} ({:.1}%)", op.name, op.share_pct))
-            .collect(),
+    let profile_context = profile.map(|p| {
+        let signature_detail = !p.by_signature.is_empty();
+        let note = if signature_detail {
+            None
+        } else {
+            Some(
+                "Profile has op-family totals only (no per-signature weight types or shapes); only batch_mode=any patches can match, while typed/batched patches report 0%."
+                    .to_string(),
+            )
+        };
+        ProfileContext {
+            total_gpu_ms: p.total_gpu_ms,
+            top_ops: p
+                .by_family
+                .iter()
+                .take(5)
+                .map(|op| format!("{} ({:.1}%)", op.name, op.share_pct))
+                .collect(),
+            signature_detail,
+            note,
+        }
     });
 
     let next_commands = build_next_commands(gpu, os, repo_filter, profile, &applicable);
@@ -748,6 +764,9 @@ pub fn print_human(report: &RecommendReport) {
             ctx.total_gpu_ms,
             ctx.top_ops.join(", ")
         );
+        if let Some(note) = &ctx.note {
+            println!("  [NOTE] {note}");
+        }
     }
 
     if !report.environment_checks.is_empty() {
@@ -1266,6 +1285,61 @@ mod tests {
                 .next_commands
                 .iter()
                 .any(|c| c.contains("whisper-cli"))
+        );
+    }
+
+    #[test]
+    fn family_only_profile_surfaces_signature_detail_note() {
+        let manifest = load_manifest(None).unwrap();
+        let profile = ProfileSummary {
+            blocks: 1,
+            total_gpu_ms: 40.0,
+            by_family: vec![OpAggregate {
+                name: "MUL_MAT".to_string(),
+                dispatches: 100,
+                total_us: 40_000.0,
+                avg_us: 400.0,
+                share_pct: 100.0,
+                max_gflops: None,
+            }],
+            by_signature: Vec::new(),
+            hints: Vec::new(),
+        };
+
+        let report = build_recommendation(
+            &a770(),
+            "windows",
+            "x86_64",
+            &manifest,
+            Some("llama.cpp"),
+            Some(&profile),
+        );
+        let ctx = report.profile_context.expect("profile context present");
+        assert!(!ctx.signature_detail);
+        assert!(ctx.note.as_deref().is_some_and(|n| n.contains("batch_mode=any")));
+    }
+
+    #[test]
+    fn whisper_next_commands_use_patch_base_commit() {
+        let mut manifest = load_manifest(None).unwrap();
+        for p in &mut manifest.patches {
+            if p.repo == "whisper.cpp" {
+                p.base_commit = "deadbeef".to_string();
+            }
+        }
+        let report = build_recommendation(
+            &a770(),
+            "windows",
+            "x86_64",
+            &manifest,
+            Some("whisper.cpp"),
+            None,
+        );
+        assert!(
+            report
+                .next_commands
+                .iter()
+                .any(|c| c.contains("(deadbeef)"))
         );
     }
 }

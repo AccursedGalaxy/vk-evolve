@@ -78,7 +78,7 @@ On Windows, run `.\target\release\vk-evolve.exe`.
 vk-evolve doctor
 
 # 2. Match your GPU against patches/manifest.json (checks a Git tree without modifying it)
-vk-evolve recommend --repo llama.cpp --checkout ../llama.cpp --profile-log vk-perf.log --json
+vk-evolve recommend --repo llama.cpp --checkout ../llama.cpp --json
 
 # 3. Run the standard Qwen2.5-3B Vulkan benchmark (or back-to-back A/B via --compare)
 vk-evolve bench
@@ -97,7 +97,7 @@ llama-bench -m qwen2.5-3b-instruct-q4_k_m.gguf -fa 1 -p 512,2048 -n 128 -d 0,409
 <details>
 <summary>Checkout matching, offline mode, experimental 2a9fb59 ports, and shader eval / sweep</summary>
 
-- `recommend --checkout <path>` runs read-only Git apply checks against your working tree, returning `applicable_patches` and `skipped_patches`. Without `--checkout`, the list contains unchecked GPU matches. For offline analysis, save `vk-evolve doctor --json > doctor.json` on the target machine and pass `--doctor-json doctor.json`.
+- `recommend --checkout <path>` runs read-only Git apply checks against your working tree, returning `applicable_patches` and `skipped_patches`. Add `--profile-log <log>` to rank patches by measured slow ops from a `GGML_VK_PERF_LOGGER=1` run. Without `--checkout`, the list contains unchecked GPU matches. For offline analysis, save `vk-evolve doctor --json > doctor.json` on the target machine and pass `--doctor-json doctor.json`.
 - Experimental `2a9fb59` ports: the [seven ports for `llama.cpp` `2a9fb59`](patches/llama.cpp/2a9fb59) are experimental. On that revision, the [RX 6800 XT prefill test](results/llama-2a9fb59-ports.md) measured 10.2% to 14.0% higher prompt throughput on Qwen2.5-3B `Q4_K_M`, with no decode gain. Always test patches in a separate copy and compare against your installed build.
 - Live profiling on multi-GPU systems: `vk-evolve profile --export` respects `GGML_VK_VISIBLE_DEVICES` and prefers discrete hardware GPUs by default, or you can pass `--gpu <index>` from `vk-evolve doctor`.
 - Shader `eval` and `sweep` (Linux only): requires `bash`, `g++`, `glslc`, Vulkan development headers, `VK_LAYER_KHRONOS_validation`, and a local `whisper.cpp` checkout at `build/whisper.cpp` for shader includes:

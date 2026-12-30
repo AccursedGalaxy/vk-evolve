@@ -502,6 +502,11 @@ pub fn parse_llama_bench_json(
     source: &str,
     power_profile: Option<String>,
 ) -> Result<LlamaBenchSummary, String> {
+    let rows = parse_rows(raw)?;
+    summarize_rows(rows, source, power_profile)
+}
+
+fn parse_rows(raw: &str) -> Result<Vec<RawLlamaBenchRow>, String> {
     let start = raw
         .find('[')
         .ok_or_else(|| "No JSON array found in llama-bench output".to_string())?;
@@ -512,12 +517,19 @@ pub fn parse_llama_bench_json(
         return Err("Empty JSON slice in llama-bench output".to_string());
     }
 
-    let mut rows: Vec<RawLlamaBenchRow> = serde_json::from_str(&raw[start..=end])
+    let rows: Vec<RawLlamaBenchRow> = serde_json::from_str(&raw[start..=end])
         .map_err(|e| format!("Failed to parse llama-bench JSON: {e}"))?;
     if rows.is_empty() {
         return Err("llama-bench JSON contained zero test rows".to_string());
     }
+    Ok(rows)
+}
 
+fn summarize_rows(
+    mut rows: Vec<RawLlamaBenchRow>,
+    source: &str,
+    power_profile: Option<String>,
+) -> Result<LlamaBenchSummary, String> {
     for row in &mut rows {
         // llama-bench includes per-test timing fields alongside launch settings.
         for field in ["test_time", "avg_ns", "stddev_ns"] {
@@ -786,6 +798,7 @@ pub fn run_llama_bench_perf_log(
 #[derive(Debug, Clone, Serialize)]
 pub struct BenchCompareRow {
     pub test: String,
+    pub samples: usize,
     pub baseline_avg_ts: f64,
     pub baseline_stddev_ts: f64,
     pub candidate_avg_ts: f64,
@@ -852,6 +865,7 @@ pub fn compare_summaries(
         let speedup = c.avg_ts / b.avg_ts;
         rows.push(BenchCompareRow {
             test: b.test.clone(),
+            samples: b.samples,
             baseline_avg_ts: b.avg_ts,
             baseline_stddev_ts: b.stddev_ts,
             candidate_avg_ts: c.avg_ts,
@@ -872,6 +886,166 @@ pub fn compare_summaries(
     }
 
     Ok(rows)
+}
+
+fn parse_run(raw: &str) -> Result<LlamaBenchSummary, String> {
+    let rows = parse_rows(raw)?;
+    let config = &rows[0].config;
+    let commit = config.build_commit.trim();
+    if commit.len() < 7 || !commit.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Use a build with a recorded Git commit.".into());
+    }
+    if config.gpu_info.trim().is_empty()
+        || config.cpu_info.trim().is_empty()
+        || config.model_size == 0
+        || config.model_n_params == 0
+        || config.n_batch == 0
+        || config.n_ubatch == 0
+    {
+        return Err("Missing hardware, model size or batch settings.".into());
+    }
+    for (i, row) in rows.iter().enumerate() {
+        let n = row.samples_ts.len();
+        if n == 0 {
+            return Err(format!("Missing throughput samples in row {}.", i + 1));
+        }
+        let mean = row.samples_ts.iter().sum::<f64>() / n as f64;
+        let variance = row
+            .samples_ts
+            .iter()
+            .map(|x| (x - mean).powi(2))
+            .sum::<f64>()
+            / (n - 1).max(1) as f64;
+        // Individual samples have six significant digits, summaries six decimals.
+        let tolerance = mean.abs() * 1e-5 + 1e-6;
+        if !mean.is_finite()
+            || !variance.is_finite()
+            || (row.avg_ts - mean).abs() > tolerance
+            || (row.stddev_ts - variance.sqrt()).abs() > tolerance
+        {
+            return Err(format!(
+                "Mean or spread disagrees with samples in row {}.",
+                i + 1
+            ));
+        }
+    }
+    summarize_rows(rows, "llama-bench-import", None)
+}
+
+#[derive(Serialize)]
+struct PatchComparison {
+    stock_first: BenchCompareRow,
+    patched_first: Option<BenchCompareRow>,
+    assessment: &'static str,
+}
+
+fn assess(first: &BenchCompareRow, reverse: Option<&BenchCompareRow>) -> &'static str {
+    if first.samples < 3 {
+        return "too few samples";
+    }
+    if reverse.is_some_and(|r| r.delta_ts * first.delta_ts < 0.0) {
+        return "direction changed";
+    }
+    for row in std::iter::once(first).chain(reverse) {
+        if row.delta_ts.abs() <= row.baseline_stddev_ts + row.candidate_stddev_ts {
+            return "overlapping spread";
+        }
+    }
+    if reverse.is_none() {
+        "repeat in reverse"
+    } else if first.delta_ts > 0.0 {
+        "faster in both"
+    } else {
+        "slower in both"
+    }
+}
+
+pub fn compare_files(
+    stock: &Path,
+    patched: &Path,
+    reverse: &[PathBuf],
+    json: bool,
+) -> Result<String, String> {
+    use std::fmt::Write;
+    let mut runs = Vec::new();
+    let mut captures = std::collections::HashSet::new();
+    for path in [stock, patched]
+        .into_iter()
+        .chain(reverse.iter().map(PathBuf::as_path))
+    {
+        let raw = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if !captures.insert(Sha256::digest(raw.trim())) {
+            return Err("Duplicate file. Use a separate capture for each run.".into());
+        }
+        runs.push(parse_run(&raw).map_err(|e| format!("{}: {e}", path.display()))?);
+    }
+    let baseline = &runs[0];
+    if runs
+        .iter()
+        .any(|r| r.build_commit != baseline.build_commit || r.build_number != baseline.build_number)
+    {
+        return Err(
+            "Build revisions differ. Apply the patch to a copy of the stock commit.".into(),
+        );
+    }
+    let forward = compare_summaries(baseline, &runs[1])?;
+    let backward = match &runs[2..] {
+        [] => Vec::new(),
+        [patched_first, stock_last] => {
+            compare_summaries(baseline, stock_last)?;
+            compare_summaries(stock_last, patched_first)?
+        }
+        _ => return Err("Supply both reverse runs, patched first.".into()),
+    };
+    let rows: Vec<_> = forward
+        .into_iter()
+        .map(|first| {
+            let second = backward.iter().find(|r| r.test == first.test).cloned();
+            PatchComparison {
+                assessment: assess(&first, second.as_ref()),
+                stock_first: first,
+                patched_first: second,
+            }
+        })
+        .collect();
+    if json {
+        return serde_json::to_string_pretty(&serde_json::json!({
+            "stock": baseline, "rows": rows,
+        }))
+        .map_err(|e| e.to_string());
+    }
+    let mut out = format!(
+        "{} · {} · `{}` · FA {} · KV {}/{}\n\n",
+        baseline.gpu_info.as_deref().unwrap_or_default(),
+        baseline.model_type,
+        baseline.build_commit,
+        u8::from(baseline.flash_attn),
+        baseline.type_k,
+        baseline.type_v
+    );
+    out.push_str(
+        "| Test | n/run | Stock t/s | Patched t/s | Stock first | Patched first | Assessment |\n",
+    );
+    out.push_str("|---|---:|---:|---:|---:|---:|---|\n");
+    for pair in rows {
+        let r = pair.stock_first;
+        let second = pair.patched_first.as_ref();
+        let _ = writeln!(
+            out,
+            "| {} | {} | {:.2} ± {:.2} | {:.2} ± {:.2} | {:+.2}% | {} | {} |",
+            r.test,
+            r.samples,
+            r.baseline_avg_ts,
+            r.baseline_stddev_ts,
+            r.candidate_avg_ts,
+            r.candidate_stddev_ts,
+            r.delta_pct,
+            second.map_or_else(|| "-".into(), |b| format!("{:+.2}%", b.delta_pct)),
+            pair.assessment
+        );
+    }
+    out.push_str("\nRates show the first pair. Changes are relative to stock. Spread is ±1 sample standard deviation. Check dispatch, correctness and clocks separately.");
+    Ok(out)
 }
 
 pub fn format_compare_markdown(comp: &BenchComparison) -> String {

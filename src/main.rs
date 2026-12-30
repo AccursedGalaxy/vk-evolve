@@ -40,6 +40,18 @@ enum Commands {
     /// Run the standard llama.cpp Vulkan benchmark (or import stock llama-bench JSON)
     Bench(Box<BenchArgs>),
 
+    /// Compare saved llama-bench JSON files from the same commit, offline
+    Compare {
+        stock: PathBuf,
+        patched: PathBuf,
+        /// Include a second run in the opposite order
+        #[arg(long, action = clap::ArgAction::Set, num_args = 2, value_names = ["PATCHED", "STOCK"])]
+        reverse: Vec<PathBuf>,
+        /// Print machine-readable results
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Profile a ggml-vulkan workload (or parse an existing GGML_VK_PERF_LOGGER=1 log)
     Profile(ProfileArgs),
 
@@ -111,6 +123,10 @@ struct RecommendArgs {
     /// Optional GGML_VK_PERF_LOGGER=1 log file to rank patches by measured slow ops
     #[arg(long)]
     profile_log: Option<PathBuf>,
+
+    /// Ignore the first N timing blocks in the profile log
+    #[arg(long, requires = "profile_log")]
+    skip_blocks: Option<usize>,
 
     /// Optional path to a custom patches/manifest.json (defaults to the embedded manifest)
     #[arg(long)]
@@ -209,6 +225,10 @@ struct ProfileArgs {
     /// Parse an existing GGML_VK_PERF_LOGGER=1 log file instead of running a command
     #[arg(long)]
     log: Option<PathBuf>,
+
+    /// Ignore the first N timing blocks, for example prompt and warmup blocks
+    #[arg(long, default_value_t = 0, conflicts_with = "export")]
+    skip_blocks: usize,
 
     /// Workload label saved in exported leaderboard JSON (e.g. "whisper-large-v3-turbo-q5_0")
     #[arg(long, default_value = "custom")]
@@ -418,6 +438,7 @@ fn run_doctor(as_json: bool) -> ExitCode {
 fn run_profile(args: ProfileArgs) -> ExitCode {
     let ProfileArgs {
         log,
+        skip_blocks,
         workload,
         top,
         export,
@@ -465,10 +486,10 @@ fn run_profile(args: ProfileArgs) -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let summary = perf_log::parse_perf_log(&raw_log);
-    if summary.blocks == 0 {
+    let summary = perf_log::parse_after_blocks(&raw_log, skip_blocks);
+    if summary.by_signature.is_empty() {
         eprintln!(
-            "No `Vulkan Timings:` blocks found. Make sure the workload ran with GGML_VK_PERF_LOGGER=1 on a Vulkan-enabled build."
+            "No Vulkan timing blocks left. Check --skip-blocks and GGML_VK_PERF_LOGGER=1."
         );
         return ExitCode::FAILURE;
     }
@@ -550,6 +571,16 @@ fn run_profile(args: ProfileArgs) -> ExitCode {
             op.avg_us,
             gflops
         );
+    }
+
+    if summary.by_signature.iter().any(|op| op.name.contains(' ')) {
+        println!("\n   Share    Total ms   Dispatches  Operation and shape");
+        for op in summary.by_signature.iter().take(top) {
+            println!(
+                "{:>7.1}% {:>11.2} {:>12}  {}",
+                op.share_pct, op.total_us / 1000.0, op.dispatches, op.name
+            );
+        }
     }
 
     if !summary.hints.is_empty() {
@@ -1421,10 +1452,10 @@ fn run_recommend(args: RecommendArgs) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        let summary = perf_log::parse_perf_log(&raw);
-        if summary.blocks == 0 {
+        let summary = perf_log::parse_after_blocks(&raw, args.skip_blocks.unwrap_or(0));
+        if summary.by_signature.is_empty() {
             eprintln!(
-                "No `Vulkan Timings:` blocks found in {}.",
+                "No timings left in {}. Check --skip-blocks and GGML_VK_PERF_LOGGER=1.",
                 log_path.display()
             );
             return ExitCode::FAILURE;
@@ -1474,6 +1505,21 @@ fn main() -> ExitCode {
         Commands::Doctor { json } => run_doctor(json),
         Commands::Recommend(args) => run_recommend(args),
         Commands::Bench(args) => run_bench(*args),
+        Commands::Compare {
+            stock,
+            patched,
+            reverse,
+            json,
+        } => match bench::compare_files(&stock, &patched, &reverse, json) {
+            Ok(output) => {
+                println!("{output}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        },
         Commands::Profile(args) => run_profile(args),
         Commands::Eval {
             shader,

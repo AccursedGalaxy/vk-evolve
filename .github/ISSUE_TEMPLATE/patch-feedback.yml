@@ -1,0 +1,40 @@
+name: Patch test or regression
+description: Report a speedup, a slowdown, a flat result or a failed check.
+title: "[patch] <patch name> on <GPU>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Stock llama.cpp tools are enough. Keep results for one patch together. A failed check is useful on its own. Stop before timing if validation or correctness fails.
+        Remove private paths, usernames and machine names from logs and JSON. Use the same replacement for the same model in every file.
+  - type: input
+    id: patch
+    attributes:
+      label: Patch and base commit
+      description: Include the patch link or digest and the full stock llama.cpp commit.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Hardware and workload
+      description: GPU, OS, driver, Vulkan version, power profile, clocks under load, model and quantization. Include the model SHA-256 if available.
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: What happened?
+      description: Include commands, CPU-reference pass counts, non-finite results and validation errors. If you got stuck, paste the first error.
+    validations:
+      required: true
+  - type: textarea
+    id: dispatch
+    attributes:
+      label: Which operation ran?
+      description: Attach the separate GGML_VK_PERF_LOGGER=1 log if available. Say whether a capture confirmed the changed shader or you inferred it from the operation and shape.
+  - type: textarea
+    id: results
+    attributes:
+      label: Timing files and run order
+      description: Attach separate llama-bench -o json files with profiling off. Label the runs stock-1, patched-1, patched-2, stock-2 if you ran both orders. Mention any throttling or interruptions.

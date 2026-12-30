@@ -30,9 +30,9 @@ Without `vk-evolve`, run `vulkaninfo --summary` and check the `ggml_vulkan:` sta
 | `matrix cores: none` on Intel Arc A770 (Windows) | Stock `ggml-vulkan` disables cooperative matrices on Windows Xe1 discrete GPUs | Expect scalar Flash Attention at long context; see the Arc A770 section below. |
 | `bf16: 0` on AMD RDNA 3 (Mesa RADV) | RADV disables `VK_KHR_shader_bfloat16` by default on GFX11 | On Mesa 26.1+, test `RADV_EXPERIMENTAL=bfloat16` if hardware BF16 precision fits your workload. |
 
-## 2. Linux AMD `amdgpu` clock trap (`pp_dpm_mclk` stuck at 456 MHz)
+## 2. Linux AMD `amdgpu` clock trap (`pp_dpm_mclk` and `COMPUTE` vs. `auto`)
 
-On Linux with `amdgpu`, the default `BOOTUP_DEFAULT` (`auto`) power profile can leave VRAM clocks at `456 MHz` during short `tg128` decode bursts instead of ramping to `1000 MHz`. On an RX 6800 XT, that can cut short-burst decode throughput in half compared with locked `COMPUTE` mode.
+On Linux with `amdgpu`, the default `BOOTUP_DEFAULT` (`auto`) power profile can leave VRAM clocks at lower DPM states (such as `456 MHz` instead of `1000 MHz` on an RX 6800 XT) during short `tg128` decode bursts, or ramp more slowly than locked `COMPUTE` mode. That can skew stock vs. patched results if the active clock state changes between runs.
 
 Check your active memory clock state and power profile while `llama-bench` runs:
 

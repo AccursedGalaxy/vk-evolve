@@ -1,0 +1,108 @@
+"""Exercise the CLI against the pinned upstream tree without a Vulkan driver."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+PIN = "2a9fb59e7bac6e5c4d24c21bd2919214801cc7c5"
+GPU = dict(
+    index=0,
+    name="RX 6800 XT",
+    vendor="AMD",
+    vendor_id=0x1002,
+    device_id=0x73BF,
+    device_type="Discrete GPU",
+    api_version="1.3",
+    driver_name="radv",
+    driver_info="Mesa",
+    vram_mib=16384,
+    host_visible_vram_mib=16384,
+    uma=False,
+    rebar=True,
+    bar1_trap=False,
+    subgroup_size=64,
+    min_subgroup_size=32,
+    max_subgroup_size=64,
+    shared_memory_bytes=65536,
+    fp16=True,
+    int_dot=True,
+    coopmat=False,
+    bf16=False,
+    architecture="AMD_RDNA2",
+    warnings=[],
+    tips=[],
+)
+
+
+def check(binary, source, tmp):
+    def git(*args):
+        return subprocess.check_output(["git", "-C", source, *args], text=True).strip()
+
+    manifest = json.loads((ROOT / "patches/manifest.json").read_text())
+    assert git("rev-parse", "HEAD") == PIN
+    before = git("status", "--porcelain")
+    for entry in manifest["patches"]:
+        if entry["repo"] != "llama.cpp" or entry["status"] == "merged_upstream":
+            continue
+        (port,) = [v for v in entry["ports"] if PIN.startswith(v["base_commit"])]
+        git("apply", "--check", ROOT / port["patch_path"])
+
+    doctor = tmp / "doctor.json"
+    doctor.write_text(
+        json.dumps(dict(os="linux", arch="x86_64", vulkan=dict(available=True, devices=[GPU])))
+    )
+    cmd = [binary, "recommend", "--repo", "llama.cpp", "--doctor-json", doctor, "--json"]
+    unchecked = json.loads(subprocess.check_output(cmd, cwd=tmp))
+    assert unchecked["checkout_commit"] is None
+    assert all(p["compatibility"] == "unchecked" for p in unchecked["applicable_patches"])
+    assert all("apply " not in c and " checkout " not in c for c in unchecked["next_commands"])
+
+    report = json.loads(subprocess.check_output([*cmd, "--checkout", source], cwd=tmp))
+    assert report["saved_doctor"] and report["checkout_commit"] == PIN
+    patches = report["applicable_patches"]
+    assert {p["id"] for p in patches} == {
+        "llama-prefill-rdna2",
+        "llama-moe-rdna2",
+        "llama-tg128-rdna2",
+        "llama-bf16-scalar",
+    }
+    for p in patches:
+        assert p["compatibility"] == "applies" and PIN.startswith(p["base_commit"])
+        assert p["status"] == "experimental"
+        assert p["report_path"] == "results/llama-2a9fb59-ports.md"
+        if p["id"] == "llama-prefill-rdna2":
+            assert p["verified_on"] and p["verification"] == "hardware_verified"
+            assert "+14.4%" not in p["expected_gain"]
+        else:
+            assert p["verification"] == "correctness_only" and "%" not in p["expected_gain"]
+        git("apply", "--check", ROOT / p["patch_path"])
+    assert all(" checkout " not in c and "efa8709" not in c for c in report["next_commands"])
+    # A missing local asset and a conflicting historical diff must both fail closed.
+    entry = next(p for p in manifest["patches"] if p["id"] == "llama-prefill-rdna2")
+    entry.pop("ports")
+    manifest["patches"] = [entry]
+    custom = tmp / "manifest.json"
+    custom.write_text(json.dumps(manifest))
+    local = tmp / entry["patch_path"]
+    local.parent.mkdir()
+    for expected in ["unavailable", "incompatible"]:
+        if expected == "incompatible":
+            local.write_bytes((ROOT / entry["patch_path"]).read_bytes())
+        blocked = json.loads(
+            subprocess.check_output([*cmd, "--checkout", source, "--manifest", custom], cwd=tmp)
+        )
+        assert not blocked["applicable_patches"]
+        assert blocked["skipped_patches"][0]["compatibility"] == expected
+        assert all("apply " not in c and "--compare" not in c for c in blocked["next_commands"])
+    nested = subprocess.run([*cmd, "--checkout", source / "ggml"], cwd=tmp, capture_output=True)
+    assert nested.returncode != 0 and not nested.stdout
+    assert git("rev-parse", "HEAD") == PIN and git("status", "--porcelain") == before
+    print("All pinned ports and offline checkout recommendations passed.")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(tmp))

@@ -1,6 +1,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*"
@@ -35,12 +36,21 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked
 
+      - name: Stage CLI, registry, patches and skill
+        shell: bash
+        run: |
+          dir=dist/${{ matrix.asset_name }}
+          mkdir -p "$dir/results" "$dir/skills" "$dir/benchmarks"
+          cp target/release/${{ matrix.bin_name }} README.md LICENSE "$dir/"
+          cp -R patches "$dir/"
+          cp -R skills/vk-evolve "$dir/skills/"
+          cp results/*.patch results/*.md "$dir/results/"
+          cp benchmarks/safe_gpu_run.sh "$dir/benchmarks/"
+
       - name: Package (Linux)
         if: matrix.archive == 'tar.gz'
         shell: bash
         run: |
-          mkdir -p dist/${{ matrix.asset_name }}
-          cp target/release/${{ matrix.bin_name }} README.md LICENSE dist/${{ matrix.asset_name }}/
           tar -C dist -czf ${{ matrix.asset_name }}.tar.gz ${{ matrix.asset_name }}
           sha256sum ${{ matrix.asset_name }}.tar.gz > ${{ matrix.asset_name }}.tar.gz.sha256
 
@@ -48,11 +58,34 @@ jobs:
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "dist/${{ matrix.asset_name }}" | Out-Null
-          Copy-Item "target/release/${{ matrix.bin_name }}", "README.md", "LICENSE" "dist/${{ matrix.asset_name }}/"
           Compress-Archive -Path "dist/${{ matrix.asset_name }}/*" -DestinationPath "${{ matrix.asset_name }}.zip"
           $hash = (Get-FileHash "${{ matrix.asset_name }}.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  ${{ matrix.asset_name }}.zip" | Out-File -Encoding ascii "${{ matrix.asset_name }}.zip.sha256"
+
+      - name: Verify the extracted release
+        shell: python {0}
+        run: |
+          import json, os, pathlib, shutil, subprocess, tempfile
+          with tempfile.TemporaryDirectory() as tmp:
+              shutil.unpack_archive("${{ matrix.asset_name }}.${{ matrix.archive }}", tmp)
+              root = pathlib.Path(tmp)
+              if "${{ matrix.archive }}" == "tar.gz":
+                  root /= "${{ matrix.asset_name }}"
+              assert not any(path.is_symlink() for path in root.rglob("*"))
+              cli = root / "${{ matrix.bin_name }}"
+              help_text = subprocess.check_output([cli, "recommend", "--help"], cwd=tmp, text=True)
+              assert "--checkout" in help_text
+              if os.environ["GITHUB_REF"].startswith("refs/tags/"):
+                  version = subprocess.check_output([cli, "--version"], cwd=tmp, text=True).strip()
+                  assert version == "vk-evolve " + os.environ["GITHUB_REF_NAME"].removeprefix("v")
+              assert (root / "skills/vk-evolve/SKILL.md").is_file()
+              assert (root / "benchmarks/safe_gpu_run.sh").is_file()
+              registry = json.loads((root / "patches/manifest.json").read_text(encoding="utf-8"))
+              for entry in registry["patches"]:
+                  for variant in [entry, *entry.get("ports", [])]:
+                      for key in ["patch_path", "report_path"]:
+                          path = variant[key]
+                          assert (root / path).read_bytes() == pathlib.Path(path).read_bytes(), path
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,6 +95,7 @@ jobs:
             ${{ matrix.asset_name }}.${{ matrix.archive }}.sha256
 
   publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest

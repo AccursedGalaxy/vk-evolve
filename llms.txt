@@ -46,7 +46,7 @@ All RDNA 2 runtime measurements below are from a single AMD Radeon RX 6800 XT on
 ## CLI commands and agent skill
 
 - `vk-evolve doctor`: Inspect Vulkan devices, VRAM, ReBAR / 256 MiB BAR1 limits, subgroup sizes, `VK_KHR_cooperative_matrix`, and `VK_KHR_shader_bfloat16`.
-- `vk-evolve recommend`: Match local GPU capabilities (and an optional `--profile-log`) against `patches/manifest.json`, separating applicable patches from those already merged upstream.
+- `vk-evolve recommend --repo llama.cpp --checkout <source-root> --profile-log <log> --json` requires v0.3.0 or later. Check `--version` first. With v0.2.1, build from source or use Git to check patches manually. Without a checkout, GPU matches remain unchecked. Keep the installed version as a control and test experimental ports independently.
 - `vk-evolve bench`: Run the standard `Qwen2.5-3B-Instruct-Q4_K_M` Vulkan benchmark (`--compare <path>` runs back-to-back A/B checks).
 - `vk-evolve profile`: Wrap `llama.cpp` or `whisper.cpp` with `GGML_VK_PERF_LOGGER=1` or parse a saved log (`--log <file>`).
 - [Patch manifest (`patches/manifest.json`)](https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json): Machine-readable registry of verified and experimental patches.

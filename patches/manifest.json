@@ -40,6 +40,17 @@
       "repo": "llama.cpp",
       "title": "Quantized prefill (mul_mmq) large tiles and LDS indexing",
       "patch_path": "results/llama-prefill-rdna2.patch",
+      "ports": [
+        {
+          "base_commit": "2a9fb59",
+          "patch_path": "patches/llama.cpp/2a9fb59/llama-prefill-rdna2.patch",
+          "report_path": "results/llama-2a9fb59-ports.md",
+          "verification": "hardware_verified",
+          "verified_on": ["AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"],
+          "expected_gain": "+10.2% to +14.0% prompt throughput on Qwen2.5-3B Q4_K_M (RX 6800 XT, auto). No decode gain.",
+          "notes": "The large integer-dot tile targets discrete RDNA 2. Shared indexing and Q5_K/Q6_K step changes also affect other scalar integer-dot paths. Test separately from the MoE port."
+        }
+      ],
       "report_path": "results/llama-prefill-rdna2.md",
       "base_commit": "efa8709",
       "status": "upstream_pr_open",
@@ -75,6 +86,17 @@
       "repo": "llama.cpp",
       "title": "MoE prefill (MUL_MAT_ID) BK_STEP=4 and RDNA 2 128x64 tile",
       "patch_path": "results/llama-moe-rdna2.patch",
+      "ports": [
+        {
+          "base_commit": "2a9fb59",
+          "patch_path": "patches/llama.cpp/2a9fb59/llama-moe-rdna2.patch",
+          "report_path": "results/llama-2a9fb59-ports.md",
+          "verification": "correctness_only",
+          "verified_on": ["AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"],
+          "expected_gain": "No verified speedup on this revision",
+          "notes": "The larger expert tile targets RDNA 2. Shared indexing and the step size also affect other scalar integer-dot paths. Test separately from the dense prefill port."
+        }
+      ],
       "report_path": "results/llama-moe-rdna2.md",
       "base_commit": "efa8709",
       "status": "unsubmitted",
@@ -110,6 +132,17 @@
       "repo": "llama.cpp",
       "title": "RDNA 2 single-token decode (tg128) workgroup and float-dequant heuristics",
       "patch_path": "results/llama-tg128-rdna2.patch",
+      "ports": [
+        {
+          "base_commit": "2a9fb59",
+          "patch_path": "patches/llama.cpp/2a9fb59/llama-tg128-rdna2.patch",
+          "report_path": "results/llama-2a9fb59-ports.md",
+          "verification": "correctness_only",
+          "verified_on": ["AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"],
+          "expected_gain": "No verified speedup on this revision",
+          "notes": "RDNA 2 workgroup and dequantization changes. Check both automatic and COMPUTE clocks before drawing decode conclusions."
+        }
+      ],
       "report_path": "results/llama-tg128-rdna2.md",
       "base_commit": "efa8709",
       "status": "unsubmitted",
@@ -140,6 +173,17 @@
       "repo": "llama.cpp",
       "title": "Scalar bf16 MUL_MAT BK=32 widening and direct bf16xf32 pipeline",
       "patch_path": "results/llama-bf16-scalar.patch",
+      "ports": [
+        {
+          "base_commit": "2a9fb59",
+          "patch_path": "patches/llama.cpp/2a9fb59/llama-bf16-scalar.patch",
+          "report_path": "results/llama-2a9fb59-ports.md",
+          "verification": "correctness_only",
+          "verified_on": ["AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"],
+          "expected_gain": "No verified speedup on this revision",
+          "notes": "Changes scalar BF16 loads, shared memory accounting and the BF16 by F32 pipeline, including fallback on cooperative matrix devices. Test on the target GPU."
+        }
+      ],
       "report_path": "results/llama-bf16-scalar.md",
       "base_commit": "efa8709",
       "status": "unsubmitted",
@@ -172,6 +216,17 @@
       "repo": "llama.cpp",
       "title": "RDNA 3 Q6_K coopmat1 loop hoisting and scale prefetch (Patch A)",
       "patch_path": "results/llama-rdna3-q6k-loop-prefetch.patch",
+      "ports": [
+        {
+          "base_commit": "2a9fb59",
+          "patch_path": "patches/llama.cpp/2a9fb59/llama-rdna3-q6k-loop-prefetch.patch",
+          "report_path": "results/llama-2a9fb59-ports.md",
+          "verification": "static_only",
+          "verified_on": [],
+          "expected_gain": "No verified speedup on this revision",
+          "notes": "The shared two-scale loop also affects Q3_K and NVFP4. Check register pressure on the target GPU. Test A and B independently."
+        }
+      ],
       "report_path": "results/llama-rdna3-q6k-ab-kit.md",
       "base_commit": "efa8709",
       "status": "experimental",
@@ -205,6 +260,17 @@
       "repo": "llama.cpp",
       "title": "RDNA 3 Q6_K coopmat1 loop prefetch plus BM=128 tile (Patch B)",
       "patch_path": "results/llama-rdna3-q6k-full-bm128.patch",
+      "ports": [
+        {
+          "base_commit": "2a9fb59",
+          "patch_path": "patches/llama.cpp/2a9fb59/llama-rdna3-q6k-full-bm128.patch",
+          "report_path": "results/llama-2a9fb59-ports.md",
+          "verification": "static_only",
+          "verified_on": [],
+          "expected_gain": "No verified speedup on this revision",
+          "notes": "The larger K tile targets RDNA 3. The shared loop also affects Q3_K and NVFP4. Check register pressure and test A and B independently."
+        }
+      ],
       "report_path": "results/llama-rdna3-q6k-ab-kit.md",
       "base_commit": "efa8709",
       "status": "experimental",
@@ -238,6 +304,17 @@
       "repo": "llama.cpp",
       "title": "Intel Arc A770 Windows masked scalar Flash Attention K/V staging",
       "patch_path": "results/llama-flash-attn-a770.patch",
+      "ports": [
+        {
+          "base_commit": "2a9fb59",
+          "patch_path": "patches/llama.cpp/2a9fb59/llama-flash-attn-a770.patch",
+          "report_path": "results/llama-2a9fb59-ports.md",
+          "verification": "static_only",
+          "verified_on": [],
+          "expected_gain": "No verified speedup on this revision",
+          "notes": "Windows A770 scalar attention with masked 512-row queries and F16 KV. Verify the selected dispatch on Windows before timing."
+        }
+      ],
       "report_path": "results/llama-flash-attn-a770.md",
       "base_commit": "cc69a1f",
       "status": "unsubmitted",

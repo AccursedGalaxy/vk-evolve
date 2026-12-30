@@ -81,6 +81,22 @@ jobs:
       - name: Build & test vk-evolve
         run: cargo test --locked
 
+      - name: Fetch pinned llama.cpp patch targets
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 2a9fb59e7bac6e5c4d24c21bd2919214801cc7c5
+          path: build/patch-target
+          persist-credentials: false
+          sparse-checkout: |
+            ggml/src/ggml-vulkan
+            tests/test-backend-ops
+
+      - name: Check ports and offline recommendations
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 tests/check_ports.py target/debug/vk-evolve build/patch-target
+
       - name: Test benchmark cleanup with sleeping workers
         if: matrix.os == 'ubuntu-latest'
         run: python3 tests/test_gpu_guard.py

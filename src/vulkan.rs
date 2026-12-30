@@ -34,7 +34,7 @@ pub struct DeviceReport {
     pub tips: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VulkanProbe {
     pub available: bool,
     pub error: Option<String>,

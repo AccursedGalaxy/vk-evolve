@@ -10,13 +10,15 @@ license: MIT
 
 Use this workflow when a user asks to profile or speed up `ggml-vulkan` inference in `llama.cpp` or `whisper.cpp` (or `ggml-vulkan` integration targets like LM Studio, Ollama, and `stable-diffusion.cpp`) on consumer AMD, Intel, or handheld/APU GPUs. Prefer stock `llama.cpp` or `whisper.cpp` commands if the user does not have `vk-evolve` installed.
 
+Check `vk-evolve --version` and `vk-evolve recommend --help` first. Use a matching v0.3.0 or newer release, or run `cargo build --release --locked` in the vk-evolve repo and use the binary under `target/release`. If only v0.2.1 is available, use stock commands and the manifest. Report the version gap.
+
 ## 1. Probe hardware and match verified patches (`doctor` -> `recommend`)
 
 Start with ground-truth Vulkan capabilities and the embedded patch registry (`patches/manifest.json`), filtering to the target runtime (`--repo llama.cpp` or `--repo whisper.cpp`):
 
 ```bash
 vk-evolve doctor --json
-vk-evolve recommend --repo llama.cpp --json
+vk-evolve recommend --repo llama.cpp --checkout <llama.cpp-root> --json
 ```
 
 (If `vk-evolve` is not installed, run `vulkaninfo --summary` and fetch `https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json`.)
@@ -28,7 +30,9 @@ Check these environment traps before touching flags or shaders:
 - AMD RDNA 3 on Mesa RADV without `VK_KHR_shader_bfloat16`: on Mesa 26.1+, test `RADV_EXPERIMENTAL=bfloat16` if hardware `bf16` precision fits the workload.
 - AMD Linux (`amdgpu`) power profiles: default `auto` can leave VRAM clocks low during short `tg128` bursts. Check `/sys/class/drm/card*/device/pp_dpm_mclk` and `pp_power_profile_mode`, compare stock vs. patched on the same profile, and verify decode gains under both `COMPUTE` and `auto` at `d=0` and `d=4096`.
 
-Review `merged_upstream` in the `recommend` output so you do not re-apply patches that are already in current builds (such as `llama.cpp` #34153 / `50e24fd`). Check `verification` (`hardware_verified` vs. `static_only`) and `conflicts_with` before applying any patch.
+Point `--checkout` at the user's Git root. Without a checkout, treat results as unverified GPU matches. Skip `skipped_patches`, including likely already applied changes. For a manual check, run `git -C <source-root> apply --check <absolute-patch-path>` and check the reverse direction if it fails. Stop if no patch applies. Never switch the user's checkout to a registry base. Keep their installed build as a control, especially at the context depth they use. A port needs fresh measurements even when its original patch was fast.
+
+Review `merged_upstream` in the `recommend` output so you do not re-apply patches that are already in current builds (such as `llama.cpp` #34153 / `50e24fd`). Check `verification` (`hardware_verified`, `correctness_only` or `static_only`) and `conflicts_with` before applying any patch.
 
 ## 2. Profile per-op bottlenecks (`profile`)
 
@@ -40,7 +44,7 @@ GGML_VK_PERF_LOGGER=1 llama-bench \
   2>&1 | tee vk-perf.log
 
 vk-evolve profile --log vk-perf.log --json
-vk-evolve recommend --repo llama.cpp --profile-log vk-perf.log --json
+vk-evolve recommend --repo llama.cpp --checkout <llama.cpp-root> --profile-log vk-perf.log --json
 ```
 
 Passing `--profile-log` to `recommend` matches op signatures (weight type and batch size `n=1` vs. `n>1`) and ranks applicable patches by the share of logged GPU time spent in matching ops. Map remaining slow ops to their `ggml-vulkan` shaders:
@@ -66,7 +70,7 @@ Never report a speedup without correctness proof and a matched baseline:
      --compare ./patched-<base>/llama-bench \
      --model <model>.gguf
    ```
-   (Do not omit `--llama-bench`: the default cached binary is pinned `b13132`, which may differ from the patch's `base_commit`. Preserve any local GPU safety wrapper such as `./benchmarks/safe_gpu_run.sh`.)
+   (Do not omit `--llama-bench`: the default cached binary is pinned `b13132`, which may differ from the installed revision. Preserve any local GPU safety wrapper such as `./benchmarks/safe_gpu_run.sh`.)
 4. Keep operator-level speedups separate from end-to-end throughput gains, and report regressions or within-noise results plainly.
 
 ## 4. Optional community report submission

@@ -6,6 +6,7 @@ on:
     paths:
       - "docs/**"
       - "llms.txt"
+      - "skills/vk-evolve/SKILL.md"
       - "results/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -31,7 +32,7 @@ jobs:
       - name: Assemble site source
         run: |
           rm -rf _site_src
-          mkdir -p _site_src/docs _site_src/results
+          mkdir -p _site _site_src/docs _site_src/results
           cp docs/_config.yml _site_src/_config.yml
           cp -r docs/_layouts _site_src/_layouts
           cp -r docs/assets _site_src/assets
@@ -121,6 +122,32 @@ jobs:
         with:
           source: ./_site_src
           destination: ./_site
+
+      - name: Publish the agent skill without Jekyll processing
+        shell: ruby {0}
+        run: |
+          require "digest"
+          require "fileutils"
+          require "json"
+          require "yaml"
+
+          skill = File.binread("skills/vk-evolve/SKILL.md")
+          metadata = YAML.safe_load(skill.split(/^---\s*$/, 3).fetch(1))
+          root = "_site/.well-known/agent-skills"
+          path = "vk-evolve/SKILL.md"
+          FileUtils.mkdir_p("#{root}/vk-evolve")
+          File.binwrite("#{root}/#{path}", skill)
+          index = {
+            "$schema" => "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+            "skills" => [{
+              "name" => metadata.fetch("name"),
+              "description" => metadata.fetch("description"),
+              "type" => "skill-md",
+              "url" => path,
+              "digest" => "sha256:#{Digest::SHA256.hexdigest(skill)}"
+            }]
+          }
+          File.write("#{root}/index.json", JSON.pretty_generate(index))
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

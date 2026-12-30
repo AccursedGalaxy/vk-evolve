@@ -8,6 +8,8 @@ permissions:
   contents: read
   pull-requests: read
   issues: read
+  checks: read
+  statuses: read
 
 concurrency:
   group: forge-${{ github.event.issue.number }}
@@ -52,21 +54,93 @@ jobs:
             *) mode=review ;;
           esac
           [ -n "$args" ] || args=review
+
+          force=false
+          if [[ " $args " == *" --force "* ]]; then
+            force=true
+          fi
+
           head_sha=""
           base_ref=""
           is_pr=false
+          ci_green=null
           if [ "$IS_PR" = "true" ]; then
             is_pr=true
             pr=$(gh api "repos/$REPO/pulls/$NUMBER")
             head_sha=$(jq -r '.head.sha // ""' <<<"$pr")
             base_ref=$(jq -r '.base.ref // ""' <<<"$pr")
+            is_draft=$(jq -r '.draft // false' <<<"$pr")
+
+            if [ "$force" != "true" ]; then
+              if [ "$is_draft" = "true" ]; then
+                echo "::warning::Skipping /forge $mode on draft PR #$NUMBER. Mark ready for review or pass --force."
+                exit 0
+              fi
+
+              # Avoid burning a duplicate review on the exact same commit SHA.
+              # Ignore stale pending statuses older than 20 minutes so a stalled run never locks out retries.
+              statuses=$(gh api "repos/$REPO/commits/$head_sha/statuses")
+              forge_state=$(jq -r '[.[] | select(.context == "vulkan-forge/review")] | .[0].state // ""' <<<"$statuses")
+              forge_updated=$(jq -r '[.[] | select(.context == "vulkan-forge/review")] | .[0].updated_at // ""' <<<"$statuses")
+              if [ "$forge_state" = "success" ]; then
+                echo "::warning::Skipping /forge $mode: vulkan-forge/review is already 'success' for $head_sha. Pass --force to re-run."
+                exit 0
+              elif [ "$forge_state" = "pending" ]; then
+                pending_age=$(jq -rn --arg ts "$forge_updated" --argjson now "$(date +%s)" '
+                  if ($ts | length) > 0 then ($now - ($ts | fromdateiso8601)) else 0 end
+                ')
+                if [ "$pending_age" -lt 1200 ]; then
+                  echo "::warning::Skipping /forge $mode: vulkan-forge/review has been pending for ${pending_age}s on $head_sha. Pass --force to re-run."
+                  exit 0
+                fi
+                echo "::notice::Ignoring stale pending vulkan-forge/review (${pending_age}s old) on $head_sha; re-dispatching."
+              fi
+
+              # Require core CI checks to exist and finish green before spending a review.
+              check_runs=$(gh api "repos/$REPO/commits/$head_sha/check-runs")
+              core_count=$(jq -r '
+                .check_runs
+                | map(select(
+                    (.name | test("^(Forge command|dispatch|Check PR evidence|pr-evidence|Greptile|CodeRabbit|vulkan-forge)"; "i")) | not
+                  ))
+                | length
+              ' <<<"$check_runs")
+
+              if [ "$core_count" -eq 0 ]; then
+                ci_green=false
+                echo "::error::Refusing to spend /forge $mode on $head_sha: no core CI checks have run yet (check for merge conflicts or wait for CI). Pass --force to override."
+                exit 1
+              fi
+
+              bad_checks=$(jq -r '
+                .check_runs
+                | map(select(
+                    (.name | test("^(Forge command|dispatch|Check PR evidence|pr-evidence|Greptile|CodeRabbit|vulkan-forge)"; "i")) | not
+                  ))
+                | map(select(
+                    .status != "completed" or
+                    (.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")
+                  ))
+                | map("\(.name) (\(.status)/\(.conclusion // "pending"))")
+                | join(", ")
+              ' <<<"$check_runs")
+
+              if [ -n "$bad_checks" ]; then
+                ci_green=false
+                echo "::error::Refusing to spend /forge $mode on $head_sha while CI is not green: $bad_checks. Fix CI first or pass --force."
+                exit 1
+              fi
+              ci_green=true
+            fi
           fi
+
           jq -cn \
             --arg repo "$REPO" --arg actor "$ACTOR" --argjson number "$NUMBER" \
             --argjson comment_id "$COMMENT_ID" --argjson is_pr "$is_pr" \
             --arg mode "$mode" --arg args "$args" --arg comment_body "$COMMENT_BODY" \
             --arg head_sha "$head_sha" --arg base_ref "$base_ref" \
-            '{event:"forge_command",repo:$repo,actor:$actor,number:$number,comment_id:$comment_id,is_pr:$is_pr,mode:$mode,args:$args,comment_body:$comment_body,head_sha:$head_sha,base_ref:$base_ref}' \
+            --argjson force "$force" --argjson ci_green "$ci_green" \
+            '{event:"forge_command",repo:$repo,actor:$actor,number:$number,comment_id:$comment_id,is_pr:$is_pr,mode:$mode,args:$args,comment_body:$comment_body,head_sha:$head_sha,base_ref:$base_ref,force:$force,ci_green:$ci_green}' \
             > payload.json
           ts=$(date +%s)
           sig=$( { printf '%s.' "$ts"; cat payload.json; } | openssl dgst -sha256 -hmac "$FORGE_WEBHOOK_SECRET" -hex | awk '{print $NF}')
@@ -76,5 +150,5 @@ jobs:
             -H "X-GitHub-Event: forge_command" \
             -H "X-Forge-Signature: t=$ts,v1=$sig" \
             --data-binary @payload.json)
-          echo "Webhook answered HTTP $code (mode=$mode, number=$NUMBER)"
+          echo "Webhook answered HTTP $code (mode=$mode, number=$NUMBER, force=$force)"
           case "$code" in 2*) ;; *) exit 1 ;; esac

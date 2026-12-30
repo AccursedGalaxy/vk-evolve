@@ -1,0 +1,120 @@
+name: Check PR evidence
+
+# Reminds PRs touching patches, results, CLI code, skills, or harnesses to
+# include verification commands/results (or a "No perf/behavior change: <reason>"
+# line) before spending a manual /forge review.
+# Non-blocking nudge: reads only the PR payload, runs cleanly on fork PRs, and
+# re-runs automatically when the PR body is edited.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+    paths:
+      - 'patches/**'
+      - 'results/**'
+      - 'src/**'
+      - 'skills/**'
+      - 'harnesses/**'
+      - 'benchmarks/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-evidence:
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check PR body for verification evidence
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+
+          raw = os.environ.get("PR_BODY") or ""
+          body = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
+
+          opt_out = re.search(
+              r"^\s*no (?:perf/behavior|behavior/perf|perf|behavior|runtime) change:\s*\S",
+              body,
+              flags=re.M | re.I,
+          )
+          if opt_out:
+              print("PR declares no perf or behavior change.")
+              sys.exit(0)
+
+          sections = []
+          in_fence = False
+          capturing = False
+          current = []
+          heading_re = re.compile(r"^#{1,6}\s+(.*)$")
+          want_re = re.compile(r"^(?:verification|hardware|benchmark|simulator|evidence)\b", re.I)
+
+          for line in body.splitlines():
+              stripped = line.lstrip()
+              if stripped.startswith("```") or stripped.startswith("~~~"):
+                  in_fence = not in_fence
+                  if capturing:
+                      current.append(line)
+                  continue
+              if not in_fence:
+                  m = heading_re.match(line)
+                  if m:
+                      if capturing:
+                          sections.append("\n".join(current))
+                          current = []
+                      capturing = bool(want_re.match(m.group(1).strip()))
+                      continue
+              if capturing:
+                  current.append(line)
+          if capturing:
+              sections.append("\n".join(current))
+
+          target = "\n".join(sections) if sections else body
+
+          code_blocks = re.findall(r"```[^\n]*\n(.*?)```", target, flags=re.S)
+          has_real_command = False
+          for block in code_blocks:
+              for line in block.splitlines():
+                  stripped = line.strip()
+                  if stripped and not stripped.startswith("#"):
+                      has_real_command = True
+                      break
+              if has_real_command:
+                  break
+
+          has_checked_box = bool(re.search(r"^\s*[-*]\s*\[[xX]\]\s+\S", target, flags=re.M))
+          target_without_unchecked = re.sub(r"^\s*[-*]\s*\[\s\]\s.*$", "", target, flags=re.M)
+          has_metric_or_result = bool(
+              re.search(
+                  r"(\b\d+(?:\.\d+)?\s*(?:(?:t/s|tok/s|tokens/s|ms|us|µs)\b|%(?!\w))"
+                  r"|\b(?:val_errors|non_finite)\s*=\s*0\b"
+                  r"|\b(?:passed|pass|0 errors|0 warnings)\b"
+                  r"|\b(?:cargo test|cargo clippy|llama-bench|whisper-bench|test-backend-ops|spirv-val|vk-onboarding|lab\.py|report\.md)\b"
+                  r"|^\s*\|.+\|\s*\n\s*\|\s*[-:]+)",
+                  target_without_unchecked,
+                  flags=re.M | re.I,
+              )
+          )
+
+          if has_real_command or has_metric_or_result or has_checked_box:
+              print("Found verification or benchmark evidence in PR body.")
+              sys.exit(0)
+
+          print(
+              "::warning title=Verification evidence helps review::"
+              "This PR touches code, patches, skills, or results. Add the commands you ran "
+              "and their results (or a short simulator/benchmark summary) to the Verification "
+              "section of the PR body. If runtime behavior and performance are unchanged, "
+              "add a line reading \"No perf/behavior change: <reason>\". "
+              "Editing the PR body re-runs this check."
+          )
+          sys.exit(0)
+          EOF

@@ -50,11 +50,33 @@ jobs:
               print("PR declares no perf or behavior change.")
               sys.exit(0)
 
-          sections = re.findall(
-              r"^#{1,6}\s*(?:verification|hardware|benchmark|simulator|evidence)\b.*?$(.*?)(?=^#{1,6}\s|\Z)",
-              body,
-              flags=re.S | re.M | re.I,
-          )
+          sections = []
+          in_fence = False
+          capturing = False
+          current = []
+          heading_re = re.compile(r"^#{1,6}\s+(.*)$")
+          want_re = re.compile(r"^(?:verification|hardware|benchmark|simulator|evidence)\b", re.I)
+
+          for line in body.splitlines():
+              stripped = line.lstrip()
+              if stripped.startswith("```") or stripped.startswith("~~~"):
+                  in_fence = not in_fence
+                  if capturing:
+                      current.append(line)
+                  continue
+              if not in_fence:
+                  m = heading_re.match(line)
+                  if m:
+                      if capturing:
+                          sections.append("\n".join(current))
+                          current = []
+                      capturing = bool(want_re.match(m.group(1).strip()))
+                      continue
+              if capturing:
+                  current.append(line)
+          if capturing:
+              sections.append("\n".join(current))
+
           target = "\n".join(sections) if sections else body
 
           code_blocks = re.findall(r"```[^\n]*\n(.*?)```", target, flags=re.S)

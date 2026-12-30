@@ -4,12 +4,27 @@ Notable changes to `vk-evolve` are recorded here. This project follows [Keep a C
 
 ## [Unreleased]
 
-## [0.3.0]
+## [0.3.0] - 2026-12-30
 
 ### Added
-- `recommend` matches Vulkan devices and profile signatures to registry entries. Pass `--checkout` to check the working tree with Git or `--doctor-json` to use a saved hardware report.
-- Linux and Windows archives include the registry, patch files, benchmark guard and profiling skill.
-- Seven experimental ports target llama.cpp `2a9fb59`. On an RX 6800 XT, the prefill port improved Qwen2.5-3B Q4_K_M prompt throughput by 10.2% to 14.0% at that revision.
+- `vk-evolve recommend` matches your GPU to `llama.cpp` and `whisper.cpp` patches in `patches/manifest.json`. Use `--profile-log` to rank matches by measured GPU time or `--doctor-json` to work from a saved hardware report. `doctor` now reports GPU architecture when known and Vulkan BF16 extension support.
+- `vk-evolve recommend --repo llama.cpp --checkout <path>` checks which patches apply without changing your files. It flags changes that appear to be present already and tries a port if the original patch doesn't fit. Without a checkout, it marks matches as unchecked and omits patch commands.
+- Seven [experimental ports](https://github.com/AccursedGalaxy/vk-evolve/blob/v0.3.0/results/llama-2a9fb59-ports.md) target `llama.cpp` at `2a9fb59`. Only the dense prefill port has timings on this revision. On one RX 6800 XT with Qwen2.5-3B Instruct Q4_K_M, prompt throughput rose 10.2% to 14.0%. Token generation was 0.3% to 0.8% slower on average.
+
+### Community benchmarks
+- The [leaderboard](https://github.com/AccursedGalaxy/vk-evolve/tree/v0.3.0/results/leaderboard#throughput-with-4096-tokens-in-context) compares prompt and generation throughput with an empty context and with 4,096 tokens cached. It shows sample counts and percentage changes for matched runs, including the [RX 9070 results](https://github.com/AccursedGalaxy/vk-evolve/pull/47) that @katalystnord contributed before v0.2.1.
+- @dosermen contributed [Windows benchmarks and a Vulkan profile for the Intel Arc B580](https://github.com/AccursedGalaxy/vk-evolve/issues/53). One Q4_K matrix-vector shape accounted for 34.7% of logged GPU time during generation.
+- @KKBK-233 contributed the [Windows Arc A770 baseline](https://github.com/AccursedGalaxy/vk-evolve/pull/64) and a [K/V staging patch for masked Flash Attention](https://github.com/AccursedGalaxy/vk-evolve/pull/65). On one A770 running `llama.cpp` at `cc69a1f76`, the patch raised throughput for a 2,048-token prompt with 4,096 tokens cached by 33.7% (35.5% in reverse order). Stock with Flash Attention off was faster still.
+
+### Changed
+- Linux and Windows archives now include the manifest, patches, benchmark reports, benchmark guard and profiling skill. The release workflow extracts both archives and runs the bundled CLI against the pinned checkout before publishing.
+- [`llama.cpp` merged the AMD scalar Flash Attention optimization](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19. Builds containing `50e24fd` already include it.
+- CI flags missing verification details on pull requests that touch code, patches, skills or results. The owner can request a review with `/forge review` after a core CI check passes.
+
+### Fixed
+- `profile` skips negative and non-finite timing totals, ignores invalid GFLOPS values and breaks timing ties by name.
+- `bench` rejects imports with mismatched timing and throughput sample counts or an average outside the sample range after allowing for rounding.
+- Patch files keep LF line endings on Windows so Git can apply them even with `core.autocrlf=true`.
 
 ## [0.2.1] - 2026-12-14
 

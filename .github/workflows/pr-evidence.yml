@@ -72,7 +72,7 @@ jobs:
           target_without_unchecked = re.sub(r"^\s*[-*]\s*\[\s\]\s.*$", "", target, flags=re.M)
           has_metric_or_result = bool(
               re.search(
-                  r"(\b\d+(?:\.\d+)?\s*(?:t/s|tok/s|tokens/s|ms|us|µs|%)\b"
+                  r"(\b\d+(?:\.\d+)?\s*(?:(?:t/s|tok/s|tokens/s|ms|us|µs)\b|%(?!\w))"
                   r"|\b(?:val_errors|non_finite)\s*=\s*0\b"
                   r"|\b(?:passed|pass|0 errors|0 warnings)\b"
                   r"|\b(?:cargo test|cargo clippy|llama-bench|whisper-bench|test-backend-ops|spirv-val|vk-onboarding|lab\.py|report\.md)\b"

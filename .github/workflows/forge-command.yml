@@ -63,7 +63,7 @@ jobs:
           head_sha=""
           base_ref=""
           is_pr=false
-          ci_green=true
+          ci_green=null
           if [ "$IS_PR" = "true" ]; then
             is_pr=true
             pr=$(gh api "repos/$REPO/pulls/$NUMBER")
@@ -85,8 +85,22 @@ jobs:
                 exit 0
               fi
 
-              # Require core CI checks to finish green before spending a review.
+              # Require core CI checks to exist and finish green before spending a review.
               check_runs=$(gh api "repos/$REPO/commits/$head_sha/check-runs")
+              core_count=$(jq -r '
+                .check_runs
+                | map(select(
+                    (.name | test("^(Forge command|dispatch|Check PR evidence|pr-evidence|Greptile|CodeRabbit|vulkan-forge)"; "i")) | not
+                  ))
+                | length
+              ' <<<"$check_runs")
+
+              if [ "$core_count" -eq 0 ]; then
+                ci_green=false
+                echo "::error::Refusing to spend /forge $mode on $head_sha: no core CI checks have run yet (check for merge conflicts or wait for CI). Pass --force to override."
+                exit 1
+              fi
+
               bad_checks=$(jq -r '
                 .check_runs
                 | map(select(
@@ -105,6 +119,7 @@ jobs:
                 echo "::error::Refusing to spend /forge $mode on $head_sha while CI is not green: $bad_checks. Fix CI first or pass --force."
                 exit 1
               fi
+              ci_green=true
             fi
           fi
 

@@ -4,6 +4,12 @@
 
 ## Verification
 
+<!--
+List the commands you ran and what passed. If runtime behavior and performance
+are unchanged, one line is enough:
+No perf/behavior change: <reason>
+-->
+
 - [ ] Tested locally (list exact commands below)
 - [ ] Zero Vulkan validation errors (if shader/harness change)
 - [ ] CPU-reference numeric checks pass (if shader/harness change)
@@ -12,11 +18,12 @@
 # commands run
 ```
 
-## Hardware / Benchmark Context (if applicable)
+## Hardware / Benchmark / Simulator Evidence (if applicable)
 
 - **GPU / Arch:**
 - **Driver / Vulkan:**
-- **Baseline vs. New:**
+- **Baseline vs. New (or simulator summary):**
+- **Still needs hardware verification (if any):**
 
 ## Contributor Disclosure
 

@@ -61,3 +61,7 @@ Only test patches when requested. Review the diff, run `git apply --check` and u
    ```
    Keep `--llama-bench` explicit to avoid comparing against a different cached revision. For Whisper, compare `whisper-bench` and `whisper-cli` on the same audio.
 4. Report operation timings separately from end-to-end throughput. Flag regressions and differences within run-to-run noise.
+
+## Optional benchmark sharing
+
+For an under-tested GPU, offer the [benchmark submission form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) if the user wants to share a baseline. It accepts stock `llama-bench` JSON or the output of `vk-evolve bench --export my-gpu.json`. Check the JSON for private paths or identifiers and leave submission to the user.

@@ -10,17 +10,19 @@
 :root {
   color-scheme: light dark;
   --bg: oklch(0.985 0.003 90);
+  --surface: oklch(0.958 0.004 90);
   --ink: oklch(0.2 0.008 60);
   --body: oklch(0.31 0.008 60);
   --muted: oklch(0.48 0.008 60);
   --rule: oklch(0.89 0.004 90);
-  --rule-strong: oklch(0.72 0.006 90);
+  --rule-strong: oklch(0.75 0.006 90);
   --link: oklch(0.44 0.17 258);
   --sans: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  /* Every block shares one column: same left edge, same right edge */
-  --page: 44rem;
-  --gutter: clamp(1rem, 5vw, 1.5rem);
+  /* Single centered column across every page (matches GitHub's ~896px reading width):
+     balanced on prose pages, wide enough for full benchmark tables without overhang or scroll. */
+  --page: 56rem;
+  --gutter: clamp(1rem, 4vw, 1.75rem);
   /* Label column shared by the spec list, the results chart, and the guide index */
   --col: 13.5rem;
   --val: 8.75rem;
@@ -29,6 +31,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: oklch(0.175 0.004 60);
+    --surface: oklch(0.215 0.005 60);
     --ink: oklch(0.96 0.004 90);
     --body: oklch(0.85 0.005 90);
     --muted: oklch(0.67 0.006 90);
@@ -73,7 +76,7 @@ a:hover {
   border-radius: 2px;
 }
 
-/* Header and footer */
+/* Header, footer, and page container share one centered column on every page */
 .nav-inner,
 .footer-inner,
 .container {
@@ -123,6 +126,13 @@ a:hover {
   text-decoration: underline;
 }
 
+.nav-links a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
 .site-footer {
   border-top: 1px solid var(--rule);
   color: var(--muted);
@@ -148,7 +158,8 @@ a:hover {
   font-stretch: 86%;
   line-height: 1.1;
   letter-spacing: -0.015em;
-  margin: 0 0 1rem;
+  margin-top: 0;
+  margin-bottom: 1rem;
   color: var(--ink);
   text-wrap: balance;
 }
@@ -159,7 +170,8 @@ a:hover {
   font-stretch: 90%;
   line-height: 1.25;
   letter-spacing: -0.008em;
-  margin: 3.25rem 0 0.75rem;
+  margin-top: 3rem;
+  margin-bottom: 0.75rem;
   color: var(--ink);
 }
 
@@ -167,13 +179,16 @@ a:hover {
   font-size: 1.0625rem;
   font-weight: 700;
   line-height: 1.35;
-  margin: 2rem 0 0.4rem;
+  margin-top: 2rem;
+  margin-bottom: 0.4rem;
   color: var(--ink);
 }
 
 /* Identifiers in headings keep the heading face */
 .content :is(h1, h2, h3, h4) code {
   font: inherit;
+  background: none;
+  padding: 0;
 }
 
 .content p,
@@ -204,37 +219,65 @@ blockquote {
 
 blockquote {
   padding: 0.75rem 1rem;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  color: var(--muted);
+  border-left: 3px solid var(--rule-strong);
+  background: var(--surface);
+  border-radius: 0 4px 4px 0;
+  color: var(--body);
 }
 
 blockquote > :last-child {
   margin-bottom: 0;
 }
 
+details {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.65rem 0.9rem;
+  margin-top: 0;
+  margin-bottom: 1.25rem;
+  background: var(--surface);
+}
+
+details summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+details[open] summary {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
 hr {
   border: 0;
   border-top: 1px solid var(--rule);
-  margin: 2.5rem 0;
+  margin-top: 2.5rem;
+  margin-bottom: 2.5rem;
 }
 
 /* Code */
 code {
   font-family: var(--mono);
   font-size: 0.86em;
+  background: var(--surface);
+  padding: 0.12em 0.35em;
+  border-radius: 3px;
 }
 
 pre,
 .code {
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--rule);
   border-radius: 4px;
+  background: var(--surface);
 }
 
 pre {
   padding: 0.8rem 1rem;
   overflow-x: auto;
-  margin: 0 0 1.25rem;
+  margin-top: 0;
+  margin-bottom: 1.25rem;
   font-size: 0.86rem;
   line-height: 1.55;
   color: var(--ink);
@@ -242,13 +285,17 @@ pre {
 
 pre code {
   font-size: inherit;
+  background: none;
+  padding: 0;
+  border-radius: 0;
 }
 
 /* Wrapper and copy button are added by the script in the layout */
 .code {
   display: flex;
   align-items: flex-start;
-  margin: 0.5rem 0 1.25rem;
+  margin-top: 0.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .code pre {
@@ -294,7 +341,8 @@ pre.cmd span {
 /* Hairline rows: spec list and guide index */
 .content .rows {
   list-style: none;
-  margin: 1.5rem 0;
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
   padding: 0;
   border-top: 1px solid var(--rule-strong);
 }
@@ -321,23 +369,26 @@ pre.cmd span {
   font-weight: 650;
 }
 
-/* Markdown tables on guide and report pages. Wide ones scroll inside the column. */
+/* Markdown tables fit flush inside the centered column; only scroll on narrow screens */
 table {
   border-collapse: collapse;
-  font-size: 0.94rem;
+  width: 100%;
+  font-size: 0.85rem;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
 
 .content > table {
   display: block;
   overflow-x: auto;
-  margin: 1.25rem 0 1.5rem;
+  margin-top: 1.25rem;
+  margin-bottom: 1.75rem;
 }
 
 th,
 td {
   text-align: left;
-  padding: 0.5rem 1.25rem 0.5rem 0;
+  padding: 0.5rem 0.7rem 0.5rem 0;
   border-bottom: 1px solid var(--rule);
   vertical-align: top;
 }
@@ -352,11 +403,19 @@ th {
   font-weight: 650;
   vertical-align: bottom;
   border-bottom-color: var(--rule-strong);
+  white-space: nowrap;
+}
+
+th code {
+  background: none;
+  padding: 0;
+  font-weight: inherit;
 }
 
 /* Results chart: one row per measurement, three fixed columns (label, bar, value) */
 .results {
-  margin: 1.25rem 0;
+  margin-top: 1.25rem;
+  margin-bottom: 1.25rem;
 }
 
 .results h3 {

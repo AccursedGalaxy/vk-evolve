@@ -5,18 +5,16 @@ description: "Vulkan diagnostics, GGML_VK_PERF_LOGGER profiling guides, and hard
 
 # Vulkan shader tuning for consumer AMD & Intel GPUs
 
-vk-evolve provides profiling guides, shader patches and a small diagnostics CLI for `ggml-vulkan`.
-
-[`llama.cpp` merged our AMD RDNA Flash Attention optimization](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19, 2026. If your Vulkan build includes [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c), you can skip the standalone Flash Attention patch.
-
-In [independent tests on an RX 9070 (RDNA 4)](../results/llama-rdna4-ab.html), five `llama.cpp` patches passed the `FLASH_ATTN_EXT` and `MUL_MAT` checks against the CPU reference. None showed a repeatable end-to-end speedup. Some workloads skipped the modified code paths. The tests excluded the RDNA 2 decode patch.
+`vk-evolve` provides Vulkan capability diagnostics, profiling guides, and verified compute shader patches for `ggml-vulkan` on `llama.cpp` and `whisper.cpp`.
 
 <dl class="rows">
   <div><dt>Reference hardware</dt><dd>AMD RX 6800 XT (<code>gfx1030</code>, Mesa RADV)</dd></div>
   <div><dt>Verification bar</dt><dd>0 Vulkan validation errors · CPU-ref pass</dd></div>
-  <div><dt>Merged upstream</dt><dd><a href="https://github.com/ggml-org/llama.cpp/pull/34153">llama.cpp #34153</a> · Flash Attention</dd></div>
-  <div><dt>Open upstream</dt><dd><a href="https://github.com/ggml-org/whisper.cpp/pull/4244">whisper.cpp #4244</a> · Decoder scaling</dd></div>
+  <div><dt>Merged upstream</dt><dd><a href="https://github.com/ggml-org/llama.cpp/pull/34153">llama.cpp #34153</a> · Wave32 Flash Attention (Dec 19, 2026, <a href="https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c"><code>50e24fd</code></a>)</dd></div>
+  <div><dt>Open upstream</dt><dd><a href="https://github.com/ggml-org/llama.cpp/pull/36135">llama.cpp #36135</a> · Quantized prefill<br><a href="https://github.com/ggml-org/whisper.cpp/pull/4244">whisper.cpp #4244</a> · Decoder scaling</dd></div>
 </dl>
+
+<p class="note">Cross-GPU note: in <a href="../results/llama-rdna4-ab.html">independent RX 9070 (RDNA 4) tests</a>, five <code>llama.cpp</code> patches passed CPU-reference checks with no repeatable end-to-end speedup (several workloads skipped the modified paths, and the RDNA 2 decode patch was excluded). Builds containing <code>50e24fd</code> already include the Flash Attention optimization.</p>
 
 ## Measured patches
 
@@ -34,7 +32,7 @@ The chart shows RX 6800 XT results on Mesa RADV. Bars use a fixed 0 to 20% scale
     <div class="m"><span class="m-label"><code>tg128</code></span><span></span><span class="m-value">neutral</span></div>
   </div>
   <div class="patch">
-    <div class="patch-head"><h4>Quantized prefill</h4><span class="links"><a href="../results/llama-prefill-rdna2.html">Report</a><a href="../results/llama-prefill-rdna2.patch">Patch</a></span></div>
+    <div class="patch-head"><h4>Quantized prefill</h4><span class="links"><a href="https://github.com/ggml-org/llama.cpp/pull/36135">PR #36135</a><a href="../results/llama-prefill-rdna2.html">Report</a><a href="../results/llama-prefill-rdna2.patch">Patch</a></span></div>
     <p class="how"><code>mul_mmq</code> 128×64/128×128 tiles, strided LDS, <code>Q5_K</code>/<code>Q6_K</code> <code>BK_STEP=2</code>, <code>split_k</code></p>
     <div class="m"><span class="m-label"><code>pp512</code></span><span class="bar" style="--lo:14.4;--hi:14.4"></span><span class="m-value">+14.4%</span></div>
     <div class="m"><span class="m-label"><code>pp2048</code></span><span class="bar" style="--lo:12.7;--hi:12.7"></span><span class="m-value">+12.7%</span></div>
@@ -67,6 +65,14 @@ The chart shows RX 6800 XT results on Mesa RADV. Bars use a fixed 0 to 20% scale
     <div class="m"><span class="m-label">bench, <code>large-v3-turbo-q5_0</code></span><span class="bar" style="--lo:8.3;--hi:8.3"></span><span class="m-value">-8.3%</span></div>
     <div class="m"><span class="m-label">cli, <code>base.en</code></span><span class="bar" style="--lo:3.4;--hi:3.4"></span><span class="m-value">-3.4%</span></div>
     <div class="m"><span class="m-label">cli, <code>large-v3-turbo-q5_0</code></span><span class="bar" style="--lo:1.8;--hi:1.8"></span><span class="m-value">-1.8%</span></div>
+  </div>
+  <div class="patch">
+    <div class="patch-head"><h4>Batch-N <code>MUL_MAT_ADD</code></h4><span class="links"><a href="../results/whisper-decoder-split.html">Split report</a><a href="../results/whisper-batch-n-mul-mat-add.patch">Patch</a></span></div>
+    <p class="how">Extend <code>mul_mat_vec</code> bias and residual fusion to small batches (<code>ne[1] &lt;= max_cols</code>), <code>COMPUTE</code> clocks.</p>
+    <div class="m"><span class="m-label">bench Batchd, <code>base.en</code></span><span class="bar" style="--lo:7.8;--hi:7.8"></span><span class="m-value">-7.8%</span></div>
+    <div class="m"><span class="m-label">bench Batchd, <code>large-v3-turbo-q5_0</code></span><span class="bar" style="--lo:6.4;--hi:6.4"></span><span class="m-value">-6.4%</span></div>
+    <div class="m"><span class="m-label">cli Batchd, <code>base.en</code></span><span class="bar" style="--lo:5.4;--hi:5.4"></span><span class="m-value">-5.4%</span></div>
+    <div class="m"><span class="m-label">cli Batchd, <code>large-v3-turbo-q5_0</code></span><span class="bar" style="--lo:5.0;--hi:5.0"></span><span class="m-value">-5.0%</span></div>
   </div>
   <h3>Operator level <span>single-op timing, not end-to-end</span></h3>
   <div class="patch">

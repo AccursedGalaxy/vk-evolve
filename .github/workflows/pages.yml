@@ -46,12 +46,13 @@ jobs:
           cp llms.txt _site_src/llms.txt
           cp -r docs/gpus _site_src/docs/gpus
           cp docs/ggml-vulkan-profiling.md _site_src/docs/ggml-vulkan-profiling.md
+          cp docs/troubleshooting-slow-vulkan.md _site_src/docs/troubleshooting-slow-vulkan.md
           cp -r results/* _site_src/results/
 
           # Generate /llms-full.txt by bundling llms.txt, guides, and leaderboard
           {
             cat llms.txt
-            for f in docs/ggml-vulkan-profiling.md docs/gpus/amd-rdna2.md docs/gpus/amd-rdna3.md docs/gpus/intel-arc-and-apus.md results/leaderboard/README.md; do
+            for f in docs/troubleshooting-slow-vulkan.md docs/ggml-vulkan-profiling.md docs/gpus/amd-rdna2.md docs/gpus/amd-rdna3.md docs/gpus/intel-arc-and-apus.md results/leaderboard/README.md; do
               printf '\n---\n\n'
               awk 'NR==1 && $0=="---" { in_fm=1; next } in_fm && $0=="---" { in_fm=0; next } !in_fm { print }' "$f"
             done

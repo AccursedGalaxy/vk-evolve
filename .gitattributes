@@ -1,0 +1,2 @@
+# Keep patch bytes identical on every platform.
+*.patch -text

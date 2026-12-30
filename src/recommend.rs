@@ -1029,10 +1029,9 @@ mod tests {
             }
             for path in std::iter::once(&p.patch_path).chain(p.ports.iter().map(|p| &p.patch_path))
             {
-                assert_eq!(
-                    checkout::embedded(path).unwrap(),
-                    fs::read(root.join(path)).unwrap()
-                );
+                let bytes = checkout::embedded(path).unwrap();
+                assert!(!bytes.contains(&b'\r'), "unexpected CR in {path}");
+                assert_eq!(bytes, fs::read(root.join(path)).unwrap());
             }
             assert!(
                 root.join(&p.patch_path).is_file(),

@@ -82,7 +82,6 @@ jobs:
         run: cargo test --locked
 
       - name: Fetch pinned llama.cpp patch targets
-        if: matrix.os == 'ubuntu-latest'
         uses: actions/checkout@v4
         with:
           repository: ggml-org/llama.cpp
@@ -94,8 +93,7 @@ jobs:
             tests/test-backend-ops
 
       - name: Check ports and offline recommendations
-        if: matrix.os == 'ubuntu-latest'
-        run: python3 tests/check_ports.py target/debug/vk-evolve build/patch-target
+        run: python tests/check_ports.py target/debug/vk-evolve${{ runner.os == 'Windows' && '.exe' || '' }} build/patch-target
 
       - name: Test benchmark cleanup with sleeping workers
         if: matrix.os == 'ubuntu-latest'

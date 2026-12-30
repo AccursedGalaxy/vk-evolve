@@ -38,18 +38,19 @@ GPU = dict(
 )
 
 
-def check(binary, source, tmp):
+def check(binary, source, tmp, bundle):
     def git(*args):
         return subprocess.check_output(["git", "-C", source, *args], text=True).strip()
 
-    manifest = json.loads((ROOT / "patches/manifest.json").read_text())
+    manifest_path = bundle / "patches/manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert git("rev-parse", "HEAD") == PIN
     before = git("status", "--porcelain")
     for entry in manifest["patches"]:
         if entry["repo"] != "llama.cpp" or entry["status"] == "merged_upstream":
             continue
         (port,) = [v for v in entry["ports"] if PIN.startswith(v["base_commit"])]
-        git("apply", "--check", ROOT / port["patch_path"])
+        git("apply", "--check", bundle / port["patch_path"])
 
     doctor = tmp / "doctor.json"
     doctor.write_text(
@@ -70,6 +71,9 @@ def check(binary, source, tmp):
         cwd=tmp,
     ))
     follow = next(c for c in replay["next_commands"] if c.startswith("vk-evolve recommend "))
+    if sys.platform == "win32":
+        # Translate the PowerShell escape for an apostrophe to POSIX for shlex.
+        follow = follow.replace("''", r"'\''")
     args = shlex.split(follow)
     args[0] = binary
     args[args.index("<source-root>")] = source
@@ -79,6 +83,10 @@ def check(binary, source, tmp):
     assert checked["checkout_commit"] == PIN
 
     report = json.loads(subprocess.check_output([*cmd, "--checkout", source], cwd=tmp))
+    external = subprocess.check_output(
+        [*cmd, "--checkout", source, "--manifest", manifest_path], cwd=tmp
+    )
+    assert json.loads(external) == report
     assert report["saved_doctor"] and report["checkout_commit"] == PIN
     patches = report["applicable_patches"]
     assert {p["id"] for p in patches} == {
@@ -96,8 +104,24 @@ def check(binary, source, tmp):
             assert "+14.4%" not in p["expected_gain"]
         else:
             assert p["verification"] == "correctness_only" and "%" not in p["expected_gain"]
-        git("apply", "--check", ROOT / p["patch_path"])
+        git("apply", "--check", bundle / p["patch_path"])
     assert all(" checkout " not in c and "efa8709" not in c for c in report["next_commands"])
+
+    arc = dict(
+        GPU, name="Arc A770", vendor="Intel", vendor_id=0x8086, device_id=0x56A0,
+        driver_name="Intel", driver_info="", architecture="INTEL_ARC_ALCHEMIST",
+    )
+    windows = tmp / "windows.json"
+    windows.write_text(
+        json.dumps(dict(os="windows", arch="x86_64", vulkan=dict(available=True, devices=[arc])))
+    )
+    intel = json.loads(subprocess.check_output(
+        [binary, "recommend", "--repo", "llama.cpp", "--doctor-json", windows,
+         "--checkout", source, "--json"], cwd=tmp,
+    ))
+    a770 = next(p for p in intel["applicable_patches"] if p["id"] == "llama-flash-attn-a770")
+    assert a770["compatibility"] == "applies" and a770["verification"] == "static_only"
+
     # A missing local asset and a conflicting historical diff must both fail closed.
     entry = next(p for p in manifest["patches"] if p["id"] == "llama-prefill-rdna2")
     entry.pop("ports")
@@ -108,7 +132,7 @@ def check(binary, source, tmp):
     local.parent.mkdir()
     for expected in ["unavailable", "incompatible"]:
         if expected == "incompatible":
-            local.write_bytes((ROOT / entry["patch_path"]).read_bytes())
+            local.write_bytes((bundle / entry["patch_path"]).read_bytes())
         blocked = json.loads(
             subprocess.check_output([*cmd, "--checkout", source, "--manifest", custom], cwd=tmp)
         )
@@ -118,9 +142,10 @@ def check(binary, source, tmp):
     nested = subprocess.run([*cmd, "--checkout", source / "ggml"], cwd=tmp, capture_output=True)
     assert nested.returncode != 0 and not nested.stdout
     assert git("rev-parse", "HEAD") == PIN and git("status", "--porcelain") == before
-    print("All pinned ports and offline checkout recommendations passed.")
+    print("All seven ports apply. Offline checks passed for four RX 6800 XT ports and the Windows A770 port.")
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(tmp))
+        bundle = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else ROOT
+        check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(tmp), bundle)

@@ -2,12 +2,16 @@ name: Release
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .gitattributes
+      - .github/workflows/release.yml
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -62,10 +66,21 @@ jobs:
           $hash = (Get-FileHash "${{ matrix.asset_name }}.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  ${{ matrix.asset_name }}.zip" | Out-File -Encoding ascii "${{ matrix.asset_name }}.zip.sha256"
 
+      - name: Fetch pinned llama.cpp patch targets
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 2a9fb59e7bac6e5c4d24c21bd2919214801cc7c5
+          path: build/patch-target
+          persist-credentials: false
+          sparse-checkout: |
+            ggml/src/ggml-vulkan
+            tests/test-backend-ops
+
       - name: Verify the extracted release
         shell: python {0}
         run: |
-          import json, os, pathlib, shutil, subprocess, tempfile
+          import json, os, pathlib, shutil, subprocess, sys, tempfile
           with tempfile.TemporaryDirectory() as tmp:
               shutil.unpack_archive("${{ matrix.asset_name }}.${{ matrix.archive }}", tmp)
               root = pathlib.Path(tmp)
@@ -80,12 +95,15 @@ jobs:
                   assert version == "vk-evolve " + os.environ["GITHUB_REF_NAME"].removeprefix("v")
               assert (root / "skills/vk-evolve/SKILL.md").is_file()
               assert (root / "benchmarks/safe_gpu_run.sh").is_file()
+              for patch in root.rglob("*.patch"):
+                  assert b"\r" not in patch.read_bytes(), patch
               registry = json.loads((root / "patches/manifest.json").read_text(encoding="utf-8"))
               for entry in registry["patches"]:
                   for variant in [entry, *entry.get("ports", [])]:
                       for key in ["patch_path", "report_path"]:
                           path = variant[key]
                           assert (root / path).read_bytes() == pathlib.Path(path).read_bytes(), path
+              subprocess.run([sys.executable, "tests/check_ports.py", cli, "build/patch-target", root], check=True)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -96,6 +114,8 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest

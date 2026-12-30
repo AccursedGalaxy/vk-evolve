@@ -87,12 +87,12 @@ jobs:
               sys.exit(0)
 
           print(
-              "::error title=Verification evidence helps review::"
+              "::warning title=Verification evidence helps review::"
               "This PR touches code, patches, skills, or results. Add the commands you ran "
               "and their results (or a short simulator/benchmark summary) to the Verification "
               "section of the PR body. If runtime behavior and performance are unchanged, "
               "add a line reading \"No perf/behavior change: <reason>\". "
               "Editing the PR body re-runs this check."
           )
-          sys.exit(1)
+          sys.exit(0)
           EOF

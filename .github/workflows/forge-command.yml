@@ -78,11 +78,22 @@ jobs:
               fi
 
               # Avoid burning a duplicate review on the exact same commit SHA.
+              # Ignore stale pending statuses older than 20 minutes so a stalled run never locks out retries.
               statuses=$(gh api "repos/$REPO/commits/$head_sha/statuses")
               forge_state=$(jq -r '[.[] | select(.context == "vulkan-forge/review")] | .[0].state // ""' <<<"$statuses")
-              if [ "$forge_state" = "success" ] || [ "$forge_state" = "pending" ]; then
-                echo "::warning::Skipping /forge $mode: vulkan-forge/review is already '$forge_state' for $head_sha. Pass --force to re-run."
+              forge_updated=$(jq -r '[.[] | select(.context == "vulkan-forge/review")] | .[0].updated_at // ""' <<<"$statuses")
+              if [ "$forge_state" = "success" ]; then
+                echo "::warning::Skipping /forge $mode: vulkan-forge/review is already 'success' for $head_sha. Pass --force to re-run."
                 exit 0
+              elif [ "$forge_state" = "pending" ]; then
+                pending_age=$(jq -rn --arg ts "$forge_updated" --argjson now "$(date +%s)" '
+                  if ($ts | length) > 0 then ($now - ($ts | fromdateiso8601)) else 0 end
+                ')
+                if [ "$pending_age" -lt 1200 ]; then
+                  echo "::warning::Skipping /forge $mode: vulkan-forge/review has been pending for ${pending_age}s on $head_sha. Pass --force to re-run."
+                  exit 0
+                fi
+                echo "::notice::Ignoring stale pending vulkan-forge/review (${pending_age}s old) on $head_sha; re-dispatching."
               fi
 
               # Require core CI checks to exist and finish green before spending a review.

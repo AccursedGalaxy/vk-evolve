@@ -1,5 +1,7 @@
 # RDNA 3 `Q6_K` coopmat A/B test kit for stock `llama.cpp`
 
+For a new RX 7900 XTX or RX 9070 test, start with [scale prefetch alone on `2a9fb59`](llama-q6k-scale-prefetch.md). The [RX 9070 comparison](llama-rdna4-ab.md) found no repeatable gain from Patch A. Keep the two older patches below as separate controls.
+
 Two standalone `git apply` patches against stock `llama.cpp` commit `efa8709c5421c9c9303aeab8e3a30efa5534c118` targeting the `Q6_K` int8 cooperative-matrix (`mul_mmq_cm1.comp`) performance gap documented in [llama-rdna3-q6k-baseline.md](llama-rdna3-q6k-baseline.md). No external harness or `vk-evolve` CLI is required; all commands below use stock `llama.cpp` binaries (`test-backend-ops` and `llama-bench`).
 
 ## Patches

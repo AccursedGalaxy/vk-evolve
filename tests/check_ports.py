@@ -107,6 +107,17 @@ def check(binary, source, tmp, bundle):
         git("apply", "--check", bundle / p["patch_path"])
     assert all(" checkout " not in c and "efa8709" not in c for c in report["next_commands"])
 
+    profile = tmp / "prompt.log"
+    profile.write_text("Vulkan Timings:\nADD: 1 x 900 us = 900 us\nTotal time: 900 us.\n"
+                       "Vulkan Timings:\nMUL_MAT q4_K m=2048 n=512 k=11008: 1 x 100 us = 100 us\n"
+                       "Total time: 100 us.\n")
+    filtered = json.loads(subprocess.check_output(
+        [*cmd, "--profile-log", profile, "--skip-blocks", "1"], cwd=tmp
+    ))
+    assert filtered["profile_context"]["skipped_blocks"] == 1
+    assert filtered["applicable_patches"][0]["matched_profile_share_pct"] == 100.0
+    assert any("--skip-blocks 1" in c for c in filtered["next_commands"])
+
     arc = dict(
         GPU, name="Arc A770", vendor="Intel", vendor_id=0x8086, device_id=0x56A0,
         driver_name="Intel", driver_info="", architecture="INTEL_ARC_ALCHEMIST",

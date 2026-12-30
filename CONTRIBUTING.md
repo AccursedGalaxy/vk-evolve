@@ -50,3 +50,23 @@ Write only what the current task needs, without speculative abstractions, wrappe
 1. Save a reproducible stock baseline on the same GPU and driver before submitting an optimization.
 2. Every shader candidate must pass CPU-reference numeric tolerance checks and Vulkan validation layers with zero errors.
 3. Record the GPU model, driver or Mesa version, commit SHA, and exact command in `results/`.
+
+## Test one patch
+
+Use the [patch feedback form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=patch-feedback.yml) for failures, neutral runs and improvements. Stock `llama.cpp` tools are enough. Keep patched runs out of the stock leaderboard.
+
+### Review a submission offline
+
+Build from source to use `compare`. Ask for the raw `llama-bench -o json` files in run order. The second pair is optional.
+
+```bash
+vk-evolve compare stock-1.json patched-1.json --reverse patched-2.json stock-2.json
+```
+
+Add `--json` to keep both pairs of rates and spreads. The command checks the recorded build, model, hardware, settings, test shapes and sample counts. Verify the patch and model hashes, driver and clocks separately. The JSON cannot establish which library was loaded.
+
+Read each workload and depth separately. With fewer than three samples per run, overlapping mean ± one standard deviation ranges or a change in direction, repeat the affected case before citing a gain. This is a screening rule. Even a consistent difference can be too small to matter. The [RX 9070 runs](results/llama-rdna4-ab.md) illustrate why a single +5.64% result needed a repeat.
+
+For a separate profiling log, inspect block boundaries first. In the [Windows B580 submission](https://github.com/AccursedGalaxy/vk-evolve/issues/53#issuecomment-7751110432), two prompt blocks and one warmup preceded 32 generated tokens. `vk-evolve profile --log perf.log --skip-blocks 3` reproduces the 34.7% Q4_K share. Use the same offset with `recommend --profile-log perf.log`. Other logs can have a different layout.
+
+Before starting a new patch, check open upstream work on that operation. For example, [llama.cpp #32470](https://github.com/ggml-org/llama.cpp/pull/32470) already tunes Windows Xe2 Q4_K generation. A B580 test should compare its change on the same base, track `m=11008 n=1 k=2048` separately and report `tg128` at both depths. A faster operation alone does not establish a model speedup.

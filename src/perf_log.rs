@@ -13,6 +13,8 @@ pub struct OpAggregate {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_blocks: Option<usize>,
     pub blocks: usize,
     pub total_gpu_ms: f64,
     pub by_family: Vec<OpAggregate>,
@@ -29,6 +31,11 @@ struct Acc {
 
 /// Parse `GGML_VK_PERF_LOGGER=1` output into aggregated op families and exact op+shape signatures.
 pub fn parse_perf_log(input: &str) -> ProfileSummary {
+    parse_after_blocks(input, 0)
+}
+
+pub fn parse_after_blocks(input: &str, mut skip: usize) -> ProfileSummary {
+    let skipped_blocks = (skip > 0).then_some(skip);
     let mut in_block = false;
     let mut blocks = 0usize;
     let mut family_map: HashMap<String, Acc> = HashMap::new();
@@ -38,6 +45,10 @@ pub fn parse_perf_log(input: &str) -> ProfileSummary {
     for raw_line in input.lines() {
         let line = raw_line.trim();
         if line == "Vulkan Timings:" {
+            if skip > 0 {
+                skip -= 1;
+                continue;
+            }
             in_block = true;
             blocks += 1;
             continue;
@@ -75,6 +86,7 @@ pub fn parse_perf_log(input: &str) -> ProfileSummary {
     let hints = build_hints(&by_family);
 
     ProfileSummary {
+        skipped_blocks,
         blocks,
         total_gpu_ms: total_us_sum / 1000.0,
         by_family,

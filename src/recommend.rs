@@ -173,6 +173,8 @@ pub struct MatchedPatch {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileContext {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_blocks: Option<usize>,
     pub total_gpu_ms: f64,
     pub top_ops: Vec<String>,
     pub signature_detail: bool,
@@ -584,8 +586,11 @@ fn build_next_commands(
             };
             follow.push_str(&format!(" --doctor-json '{quoted}'"));
         }
-        if profile.is_some() {
+        if let Some(profile) = profile {
             follow.push_str(" --profile-log <log>");
+            if let Some(skip) = profile.skipped_blocks {
+                follow.push_str(&format!(" --skip-blocks {skip}"));
+            }
         }
         cmds.push(follow);
         return cmds;
@@ -718,6 +723,7 @@ pub fn build_recommendation(
             )
         };
         ProfileContext {
+            skipped_blocks: p.skipped_blocks,
             total_gpu_ms: p.total_gpu_ms,
             top_ops: p
                 .by_family
@@ -1279,6 +1285,7 @@ mod tests {
             Some("AMD_RDNA2"),
         );
         let profile = ProfileSummary {
+            skipped_blocks: None,
             blocks: 1,
             total_gpu_ms: 50.0,
             by_family: vec![OpAggregate {
@@ -1344,6 +1351,7 @@ mod tests {
             Some("AMD_RDNA2"),
         );
         let profile = ProfileSummary {
+            skipped_blocks: None,
             blocks: 1,
             total_gpu_ms: 10.0,
             by_family: vec![OpAggregate {
@@ -1450,6 +1458,7 @@ mod tests {
     fn family_only_profile_surfaces_signature_detail_note() {
         let manifest = load_manifest(None).unwrap();
         let profile = ProfileSummary {
+            skipped_blocks: None,
             blocks: 1,
             total_gpu_ms: 40.0,
             by_family: vec![OpAggregate {

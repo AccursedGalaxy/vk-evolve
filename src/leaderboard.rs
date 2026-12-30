@@ -836,6 +836,7 @@ mod tests {
             hardware_note: None,
             bench: None,
             profile: Some(ProfileSummary {
+                skipped_blocks: None,
                 blocks: 10,
                 total_gpu_ms: 100.0,
                 by_family: vec![

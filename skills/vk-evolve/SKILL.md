@@ -1,22 +1,22 @@
 ---
 name: vk-evolve
 description: |
-  Diagnose, profile, and optimize ggml-vulkan compute performance in llama.cpp, LM Studio, Ollama, whisper.cpp, and stable-diffusion.cpp on consumer AMD Radeon (RDNA 2, RDNA 3, RDNA 4, RX 6800 XT, RX 7900 XTX, Radeon 780M, 890M, Strix Halo, Steam Deck) and Intel Arc (A770, B580) GPUs.
+  Diagnose, profile, and optimize ggml-vulkan compute performance in llama.cpp and whisper.cpp (plus ggml-vulkan integration targets like LM Studio, Ollama, and stable-diffusion.cpp) on consumer AMD Radeon (RDNA 2, RDNA 3, RDNA 4, RX 6800 XT, RX 7900 XTX, Radeon 780M, 890M, Strix Halo, Steam Deck) and Intel Arc (A770, B580) GPUs.
   Use when users ask to speed up ggml-vulkan inference, debug slow prompt processing or tg128 decode, run vk-evolve doctor/recommend/profile/bench, interpret GGML_VK_PERF_LOGGER=1 output, check Linux amdgpu pp_dpm_mclk and COMPUTE vs auto power profiles, inspect RADV_DEBUG=shaderstats, or validate ggml-vulkan shaders with glslc, spirv-val, and VK_LAYER_KHRONOS_validation.
 license: MIT
 ---
 
 # `vk-evolve`: `ggml-vulkan` profiling and speedup workflow
 
-Use this workflow when a user asks to profile or speed up `ggml-vulkan` inference (`llama.cpp`, LM Studio, Ollama, `whisper.cpp`, or `stable-diffusion.cpp`) on consumer AMD, Intel, or handheld/APU GPUs. Prefer stock `llama.cpp` or `whisper.cpp` commands if the user does not have `vk-evolve` installed.
+Use this workflow when a user asks to profile or speed up `ggml-vulkan` inference in `llama.cpp` or `whisper.cpp` (or `ggml-vulkan` integration targets like LM Studio, Ollama, and `stable-diffusion.cpp`) on consumer AMD, Intel, or handheld/APU GPUs. Prefer stock `llama.cpp` or `whisper.cpp` commands if the user does not have `vk-evolve` installed.
 
 ## 1. Probe hardware and match verified patches (`doctor` -> `recommend`)
 
-Start with ground-truth Vulkan capabilities and the embedded patch registry (`patches/manifest.json`):
+Start with ground-truth Vulkan capabilities and the embedded patch registry (`patches/manifest.json`), filtering to the target runtime (`--repo llama.cpp` or `--repo whisper.cpp`):
 
 ```bash
 vk-evolve doctor --json
-vk-evolve recommend --json
+vk-evolve recommend --repo llama.cpp --json
 ```
 
 (If `vk-evolve` is not installed, run `vulkaninfo --summary` and fetch `https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json`.)
@@ -40,10 +40,10 @@ GGML_VK_PERF_LOGGER=1 llama-bench \
   2>&1 | tee vk-perf.log
 
 vk-evolve profile --log vk-perf.log --json
-vk-evolve recommend --profile-log vk-perf.log --json
+vk-evolve recommend --repo llama.cpp --profile-log vk-perf.log --json
 ```
 
-Passing `--profile-log` to `recommend` ranks applicable patches by the share of GPU time spent in their target ops. Map remaining slow ops to their `ggml-vulkan` shaders:
+Passing `--profile-log` to `recommend` matches op signatures (weight type and batch size `n=1` vs. `n>1`) and ranks applicable patches by the share of logged GPU time spent in matching ops. Map remaining slow ops to their `ggml-vulkan` shaders:
 
 - `FLASH_ATTN_EXT`: `flash_attn.comp` (scalar / RDNA 2), `flash_attn_cm1.comp` (coopmat1 / RDNA 3 / Arc), `flash_attn_cm2.comp`
 - `MUL_MAT` (`n > 1`, prefill): `mul_mmq.comp` (integer-dot), `mul_mmq_cm1.comp` (coopmat1), `mul_mm.comp` (float / `bf16`)
@@ -59,11 +59,14 @@ Never report a speedup without correctness proof and a matched baseline:
 
 1. Check static SPIR-V compilation when shaders change (`glslc` and `spirv-val`, 0 errors across affected variants).
 2. Run targeted `test-backend-ops test` with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (`val_errors=0`, `non_finite=0`, CPU-reference pass). Use narrow `-o <OP>` and `-p '<regex>'` filters; avoid `test-backend-ops perf` or `grad` on GPUs prone to transient power-spike shutdowns.
-3. Run back-to-back A/B benchmarks on the same commit SHA, model file, and clock profile:
+3. Run back-to-back A/B benchmarks using stock and patched binaries built from the exact same source commit, on the same model file and clock profile:
    ```bash
-   vk-evolve bench --compare ./patched/llama-bench
+   vk-evolve bench \
+     --llama-bench ./stock-<base>/llama-bench \
+     --compare ./patched-<base>/llama-bench \
+     --model <model>.gguf
    ```
-   (Or run `llama-bench --delay 1` in ABBA order.)
+   (Do not omit `--llama-bench`: the default cached binary is pinned `b13132`, which may differ from the patch's `base_commit`. Preserve any local GPU safety wrapper such as `./benchmarks/safe_gpu_run.sh`.)
 4. Keep operator-level speedups separate from end-to-end throughput gains, and report regressions or within-noise results plainly.
 
 ## 4. Optional community report submission

@@ -1,7 +1,7 @@
 use crate::perf_log::ProfileSummary;
 use crate::vulkan::DeviceReport;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -50,6 +50,16 @@ impl VerificationLevel {
     }
 }
 
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BatchMode {
+    #[default]
+    Any,
+    Decode,
+    Prefill,
+    SmallBatch,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct PatchRequires {
     #[serde(default)]
@@ -94,6 +104,10 @@ pub struct PatchEntry {
     #[serde(rename = "match")]
     pub match_rules: PatchMatch,
     pub target_ops: Vec<String>,
+    #[serde(default)]
+    pub target_types: Vec<String>,
+    #[serde(default)]
+    pub batch_mode: BatchMode,
     pub expected_gain: String,
     pub verification: VerificationLevel,
     pub verified_on: Vec<String>,
@@ -116,6 +130,7 @@ pub struct MatchedPatch {
     pub title: String,
     pub status: PatchStatus,
     pub verification: VerificationLevel,
+    pub verified_on: Vec<String>,
     pub base_commit: String,
     pub patch_path: String,
     pub patch_url: String,
@@ -242,7 +257,7 @@ fn matches_gpu(rules: &PatchMatch, gpu: &DeviceReport, os: &str) -> bool {
         return false;
     }
     if let Some(req) = rules.requires.bf16
-        && gpu.bf16 != req
+        && gpu.bf16 != Some(req)
     {
         return false;
     }
@@ -297,7 +312,7 @@ fn build_environment_checks(gpu: &DeviceReport, os: &str) -> Vec<EnvironmentChec
 
     if gpu.vendor_id == 0x1002
         && gpu.coopmat
-        && !gpu.bf16
+        && gpu.bf16 == Some(false)
         && driver_lower.contains("radv")
     {
         checks.push(EnvironmentCheck {
@@ -325,6 +340,19 @@ fn build_environment_checks(gpu: &DeviceReport, os: &str) -> Vec<EnvironmentChec
         });
     }
 
+    if gpu.vendor_id == 0x8086 && gpu.device_id == 0x56A0 && os.eq_ignore_ascii_case("windows") {
+        checks.push(EnvironmentCheck {
+            severity: "tip".to_string(),
+            id: "intel-a770-windows-fa0".to_string(),
+            message: "On Windows Arc A770, stock Flash Attention runs on the scalar path and can be much slower than -fa 0."
+                .to_string(),
+            action: Some(
+                "Test stock llama-bench with -fa 0 first (measured ~1,408 t/s vs. 695 t/s stock FA-on and 929 t/s patched FA-on on Qwen2.5-3B pp2048@d4096)."
+                    .to_string(),
+            ),
+        });
+    }
+
     if gpu.uma {
         checks.push(EnvironmentCheck {
             severity: "tip".to_string(),
@@ -341,24 +369,93 @@ fn build_environment_checks(gpu: &DeviceReport, os: &str) -> Vec<EnvironmentChec
     checks
 }
 
+fn parse_dim_n(tokens: &[&str]) -> Option<u64> {
+    for tok in tokens {
+        if let Some(val) = tok.strip_prefix("n=")
+            && let Ok(n) = val.parse::<u64>()
+        {
+            return Some(n);
+        }
+    }
+    None
+}
+
+fn signature_matches_entry(sig: &str, entry: &PatchEntry) -> bool {
+    let tokens: Vec<&str> = sig.split_whitespace().collect();
+    if tokens.is_empty() {
+        return false;
+    }
+
+    let op_targets: HashSet<String> = entry
+        .target_ops
+        .iter()
+        .map(|s| s.to_ascii_uppercase())
+        .collect();
+
+    // Leading tokens can be a fused pair like `MUL_MAT_ADD MUL_MAT_VEC q4_K m=... n=1 k=...`.
+    let first_op = tokens[0].to_ascii_uppercase();
+    let second_op = tokens.get(1).map(|t| t.to_ascii_uppercase());
+    let op_matched = op_targets.contains(&first_op)
+        || second_op
+            .as_deref()
+            .is_some_and(|op| op_targets.contains(op));
+    if !op_matched {
+        return false;
+    }
+
+    if !entry.target_types.is_empty() {
+        let type_targets: HashSet<String> = entry
+            .target_types
+            .iter()
+            .map(|t| t.to_ascii_lowercase())
+            .collect();
+        let has_type = tokens
+            .iter()
+            .skip(1)
+            .any(|tok| type_targets.contains(&tok.to_ascii_lowercase()));
+        if !has_type {
+            return false;
+        }
+    }
+
+    let is_mmv = first_op == "MUL_MAT_VEC" || second_op.as_deref() == Some("MUL_MAT_VEC");
+    let n_dim = parse_dim_n(&tokens);
+
+    match entry.batch_mode {
+        BatchMode::Any => true,
+        BatchMode::Decode => match n_dim {
+            Some(n) => n == 1,
+            None => is_mmv,
+        },
+        BatchMode::Prefill => {
+            if is_mmv {
+                return false;
+            }
+            n_dim.is_some_and(|n| n > 1)
+        }
+        BatchMode::SmallBatch => n_dim.is_some_and(|n| (2..=8).contains(&n)),
+    }
+}
+
 fn match_profile_ops(
-    target_ops: &[String],
+    entry: &PatchEntry,
     profile: Option<&ProfileSummary>,
 ) -> (Vec<String>, Option<f64>) {
     let Some(summary) = profile else {
         return (Vec::new(), None);
     };
 
-    let targets: HashSet<String> = target_ops
-        .iter()
-        .map(|s| s.to_ascii_uppercase())
-        .collect();
+    let rows = if !summary.by_signature.is_empty() {
+        &summary.by_signature
+    } else {
+        &summary.by_family
+    };
+
     let mut matched = Vec::new();
     let mut share = 0.0_f64;
 
-    for op in &summary.by_family {
-        let name_upper = op.name.to_ascii_uppercase();
-        if targets.contains(&name_upper) {
+    for op in rows {
+        if signature_matches_entry(&op.name, entry) {
             matched.push(format!("{} ({:.1}%)", op.name, op.share_pct));
             share += op.share_pct;
         }
@@ -369,6 +466,85 @@ fn match_profile_ops(
     } else {
         (matched, Some((share * 10.0).round() / 10.0))
     }
+}
+
+fn build_next_commands(
+    gpu: &DeviceReport,
+    os: &str,
+    repo_filter: Option<&str>,
+    profile: Option<&ProfileSummary>,
+    applicable: &[MatchedPatch],
+) -> Vec<String> {
+    let mut cmds = Vec::new();
+    let is_windows = os.eq_ignore_ascii_case("windows");
+
+    if profile.is_none() {
+        if repo_filter.is_some_and(|r| r.eq_ignore_ascii_case("whisper.cpp")) {
+            cmds.push(
+                "vk-evolve profile --workload whisper-custom -- whisper-cli -m models/<model>.bin -f samples/jfk.wav -t 8"
+                    .to_string(),
+            );
+        } else {
+            cmds.push(
+                "vk-evolve profile -- llama-bench -m <model>.gguf -fa 1 -p 512,2048 -n 128 -d 0,4096 -r 1 --delay 1"
+                    .to_string(),
+            );
+        }
+    }
+
+    let top_candidate = if profile.is_some() {
+        applicable
+            .iter()
+            .find(|p| p.matched_profile_share_pct.unwrap_or(0.0) > 0.0)
+    } else {
+        applicable.first()
+    };
+
+    let Some(top) = top_candidate else {
+        if profile.is_none() {
+            cmds.push(format!("vk-evolve bench --gpu {}", gpu.index));
+        }
+        return cmds;
+    };
+
+    cmds.push(format!(
+        "git -C <{}-checkout> checkout {} && git -C <{}-checkout> apply --check <vk-evolve-dir>/{}",
+        top.repo, top.base_commit, top.repo, top.patch_path
+    ));
+
+    if top.repo == "llama.cpp" {
+        let op_hint = top
+            .target_ops
+            .first()
+            .map(String::as_str)
+            .unwrap_or("MUL_MAT");
+        if is_windows {
+            cmds.push(format!(
+                "$env:VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'; .\\test-backend-ops.exe test -b Vulkan{} -o {op_hint} -p '<narrow-regex>'",
+                gpu.index
+            ));
+            cmds.push(format!(
+                "vk-evolve bench --gpu {} --llama-bench .\\stock-{}\\llama-bench.exe --compare .\\patched-{}\\llama-bench.exe --model <model>.gguf",
+                gpu.index, top.base_commit, top.base_commit
+            ));
+        } else {
+            cmds.push(format!(
+                "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ./benchmarks/safe_gpu_run.sh -- ./test-backend-ops test -b Vulkan{} -o {op_hint} -p '<narrow-regex>'",
+                gpu.index
+            ));
+            cmds.push(format!(
+                "vk-evolve bench --gpu {} --llama-bench ./stock-{}/llama-bench --compare ./patched-{}/llama-bench --model <model>.gguf",
+                gpu.index, top.base_commit, top.base_commit
+            ));
+        }
+    } else if top.repo == "whisper.cpp" {
+        cmds.push(
+            "Compare stock vs. patched whisper-bench and whisper-cli built from the same base commit (45acbba) with ctest and VK_LAYER_KHRONOS_validation."
+                .to_string(),
+        );
+    }
+
+    cmds
 }
 
 pub fn build_recommendation(
@@ -395,8 +571,7 @@ pub fn build_recommendation(
             continue;
         }
 
-        let (matched_profile_ops, matched_profile_share_pct) =
-            match_profile_ops(&entry.target_ops, profile);
+        let (matched_profile_ops, matched_profile_share_pct) = match_profile_ops(entry, profile);
 
         let item = MatchedPatch {
             id: entry.id.clone(),
@@ -404,6 +579,7 @@ pub fn build_recommendation(
             title: entry.title.clone(),
             status: entry.status.clone(),
             verification: entry.verification.clone(),
+            verified_on: entry.verified_on.clone(),
             base_commit: entry.base_commit.clone(),
             patch_path: entry.patch_path.clone(),
             patch_url: format!("{base_url}/{}", entry.patch_path.trim_start_matches('/')),
@@ -453,36 +629,7 @@ pub fn build_recommendation(
             .collect(),
     });
 
-    let mut next_commands = Vec::new();
-    if profile.is_none() {
-        next_commands.push(
-            "vk-evolve profile -- llama-bench -m <model>.gguf -fa 1 -p 512,2048 -n 128 -d 0,4096 -r 1 --delay 1"
-                .to_string(),
-        );
-    }
-    if let Some(top) = applicable.first() {
-        next_commands.push(format!(
-            "git apply --check {}  # base {} ({})",
-            top.patch_path, top.base_commit, top.repo
-        ));
-        if top.repo == "llama.cpp" {
-            let op_hint = top
-                .target_ops
-                .first()
-                .map(String::as_str)
-                .unwrap_or("MUL_MAT");
-            next_commands.push(format!(
-                "VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation test-backend-ops test -b Vulkan{} -o {op_hint} -p '<narrow-regex>'",
-                gpu.index
-            ));
-            next_commands.push(format!(
-                "vk-evolve bench --gpu {} --compare ./patched/llama-bench",
-                gpu.index
-            ));
-        }
-    } else {
-        next_commands.push(format!("vk-evolve bench --gpu {}", gpu.index));
-    }
+    let next_commands = build_next_commands(gpu, os, repo_filter, profile, &applicable);
 
     RecommendReport {
         schema_version: 1,
@@ -498,12 +645,47 @@ pub fn build_recommendation(
     }
 }
 
+fn print_patch_block(p: &MatchedPatch) {
+    let profile_tag = match p.matched_profile_share_pct {
+        Some(pct) if pct > 0.0 => format!(" | profile match: {pct:.1}% of logged GPU time"),
+        Some(_) => " | profile match: 0.0% (not seen in profile log)".to_string(),
+        None => String::new(),
+    };
+    println!(
+        "  - {} [{} | {}]{}",
+        p.id,
+        p.status.label(),
+        p.verification.label(),
+        profile_tag
+    );
+    println!("    {}", p.title);
+    println!("    Gain: {}", p.expected_gain);
+    if !p.verified_on.is_empty() {
+        println!("    Verified on: {}", p.verified_on.join("; "));
+    }
+    println!("    Patch: {} (base {})", p.patch_path, p.base_commit);
+    if !p.conflicts_with.is_empty() {
+        println!("    Conflicts with: {}", p.conflicts_with.join(", "));
+    }
+    if let Some(pr) = &p.upstream_pr {
+        println!("    Upstream PR: {pr}");
+    }
+    if !p.notes.is_empty() {
+        println!("    Note: {}", p.notes);
+    }
+}
+
 pub fn print_human(report: &RecommendReport) {
     let arch_label = report
         .gpu
         .architecture
         .as_deref()
         .unwrap_or("unknown-arch");
+    let bf16_label = match report.gpu.bf16 {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None => "unknown",
+    };
     println!(
         "vk-evolve recommend | [GPU {}] {} ({} / {})",
         report.gpu.index, report.gpu.name, report.gpu.vendor, arch_label
@@ -518,7 +700,7 @@ pub fn print_human(report: &RecommendReport) {
         if report.gpu.fp16 { "yes" } else { "no" },
         if report.gpu.int_dot { "yes" } else { "no" },
         if report.gpu.coopmat { "yes" } else { "no" },
-        if report.gpu.bf16 { "yes" } else { "no" },
+        bf16_label,
     );
 
     if let Some(ctx) = &report.profile_context {
@@ -545,28 +727,19 @@ pub fn print_human(report: &RecommendReport) {
     );
     if report.applicable_patches.is_empty() {
         println!("  None matched this GPU yet. Run `vk-evolve profile` to find bottlenecks.");
-    } else {
+    } else if report.repo_filter.is_some() {
         for p in &report.applicable_patches {
-            let profile_tag = match p.matched_profile_share_pct {
-                Some(pct) if pct > 0.0 => format!(" | profile match: {pct:.1}%"),
-                _ => String::new(),
-            };
-            println!(
-                "  - {} [{} | {} | {}]{}",
-                p.id,
-                p.repo,
-                p.status.label(),
-                p.verification.label(),
-                profile_tag
-            );
-            println!("    {}", p.title);
-            println!("    Gain: {}", p.expected_gain);
-            println!("    Patch: {} (base {})", p.patch_path, p.base_commit);
-            if !p.conflicts_with.is_empty() {
-                println!("    Conflicts with: {}", p.conflicts_with.join(", "));
-            }
-            if let Some(pr) = &p.upstream_pr {
-                println!("    Upstream PR: {pr}");
+            print_patch_block(p);
+        }
+    } else {
+        let mut by_repo: BTreeMap<&str, Vec<&MatchedPatch>> = BTreeMap::new();
+        for p in &report.applicable_patches {
+            by_repo.entry(p.repo.as_str()).or_default().push(p);
+        }
+        for (repo, patches) in by_repo {
+            println!("  [{repo}]");
+            for p in patches {
+                print_patch_block(p);
             }
         }
     }
@@ -590,12 +763,15 @@ pub fn print_human(report: &RecommendReport) {
         for cmd in &report.next_commands {
             println!("  {cmd}");
         }
+    } else if report.profile_context.is_some() {
+        println!("\nNo patch in the registry matched the profiled op signatures.");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::leaderboard::LeaderboardEntry;
     use crate::perf_log::{OpAggregate, ProfileSummary};
     use std::path::PathBuf;
 
@@ -609,7 +785,7 @@ mod tests {
         uma: bool,
         int_dot: bool,
         coopmat: bool,
-        bf16: bool,
+        bf16: Option<bool>,
         architecture: Option<&str>,
     ) -> DeviceReport {
         DeviceReport {
@@ -693,7 +869,7 @@ mod tests {
             false,
             true,
             false,
-            false,
+            Some(false),
             Some("AMD_RDNA2"),
         );
 
@@ -717,6 +893,12 @@ mod tests {
         assert!(app_ids.contains(&"llama-bf16-scalar"));
         assert!(!app_ids.contains(&"llama-rdna3-q6k-loop-prefetch"));
         assert!(!app_ids.contains(&"llama-flash-attn-a770"));
+        assert!(
+            report
+                .next_commands
+                .iter()
+                .any(|c| c.contains("--llama-bench") && c.contains("--compare") && c.contains("--model"))
+        );
     }
 
     #[test]
@@ -731,7 +913,7 @@ mod tests {
             false,
             true,
             true,
-            false,
+            Some(false),
             Some("AMD_RDNA3"),
         );
 
@@ -766,7 +948,7 @@ mod tests {
             false,
             true,
             false,
-            false,
+            Some(false),
             Some("INTEL_ARC_ALCHEMIST"),
         );
 
@@ -783,6 +965,18 @@ mod tests {
                 .applicable_patches
                 .iter()
                 .any(|p| p.id == "llama-flash-attn-a770")
+        );
+        assert!(
+            report_win
+                .environment_checks
+                .iter()
+                .any(|c| c.id == "intel-a770-windows-fa0")
+        );
+        assert!(
+            report_win
+                .next_commands
+                .iter()
+                .any(|c| c.contains("$env:VK_INSTANCE_LAYERS"))
         );
 
         let report_linux = build_recommendation(
@@ -802,7 +996,7 @@ mod tests {
     }
 
     #[test]
-    fn profile_log_ranks_matching_op_patches_first() {
+    fn decode_only_signature_matches_tg128_not_prefill_or_bf16() {
         let manifest = load_manifest(None).unwrap();
         let gpu = make_gpu(
             "AMD Radeon RX 6800 XT (RADV NAVI21)",
@@ -813,31 +1007,28 @@ mod tests {
             false,
             true,
             false,
-            false,
+            Some(false),
             Some("AMD_RDNA2"),
         );
         let profile = ProfileSummary {
             blocks: 1,
-            total_gpu_ms: 100.0,
-            by_family: vec![
-                OpAggregate {
-                    name: "MUL_MAT_ID".to_string(),
-                    dispatches: 100,
-                    total_us: 75_000.0,
-                    avg_us: 750.0,
-                    share_pct: 75.0,
-                    max_gflops: None,
-                },
-                OpAggregate {
-                    name: "MUL_MAT".to_string(),
-                    dispatches: 20,
-                    total_us: 10_000.0,
-                    avg_us: 500.0,
-                    share_pct: 10.0,
-                    max_gflops: None,
-                },
-            ],
-            by_signature: Vec::new(),
+            total_gpu_ms: 50.0,
+            by_family: vec![OpAggregate {
+                name: "MUL_MAT".to_string(),
+                dispatches: 100,
+                total_us: 50_000.0,
+                avg_us: 500.0,
+                share_pct: 100.0,
+                max_gflops: None,
+            }],
+            by_signature: vec![OpAggregate {
+                name: "MUL_MAT q4_K m=11008 n=1 k=2048".to_string(),
+                dispatches: 100,
+                total_us: 50_000.0,
+                avg_us: 500.0,
+                share_pct: 100.0,
+                max_gflops: None,
+            }],
             hints: Vec::new(),
         };
 
@@ -849,12 +1040,141 @@ mod tests {
             Some("llama.cpp"),
             Some(&profile),
         );
-        assert_eq!(
-            report.applicable_patches[0].id, "llama-tg128-rdna2"
-        );
+        assert_eq!(report.applicable_patches[0].id, "llama-tg128-rdna2");
         assert_eq!(
             report.applicable_patches[0].matched_profile_share_pct,
-            Some(85.0)
+            Some(100.0)
+        );
+        let prefill = report
+            .applicable_patches
+            .iter()
+            .find(|p| p.id == "llama-prefill-rdna2")
+            .unwrap();
+        assert_eq!(prefill.matched_profile_share_pct, Some(0.0));
+        let bf16 = report
+            .applicable_patches
+            .iter()
+            .find(|p| p.id == "llama-bf16-scalar")
+            .unwrap();
+        assert_eq!(bf16.matched_profile_share_pct, Some(0.0));
+    }
+
+    #[test]
+    fn unmatched_rope_only_profile_emits_no_patch_commands() {
+        let manifest = load_manifest(None).unwrap();
+        let gpu = make_gpu(
+            "AMD Radeon RX 6800 XT (RADV NAVI21)",
+            "AMD",
+            0x1002,
+            0x73BF,
+            "radv",
+            false,
+            true,
+            false,
+            Some(false),
+            Some("AMD_RDNA2"),
+        );
+        let profile = ProfileSummary {
+            blocks: 1,
+            total_gpu_ms: 10.0,
+            by_family: vec![OpAggregate {
+                name: "ROPE".to_string(),
+                dispatches: 50,
+                total_us: 10_000.0,
+                avg_us: 200.0,
+                share_pct: 100.0,
+                max_gflops: None,
+            }],
+            by_signature: vec![OpAggregate {
+                name: "ROPE f32 m=128 n=1 k=128".to_string(),
+                dispatches: 50,
+                total_us: 10_000.0,
+                avg_us: 200.0,
+                share_pct: 100.0,
+                max_gflops: None,
+            }],
+            hints: Vec::new(),
+        };
+
+        let report = build_recommendation(
+            &gpu,
+            "linux",
+            "x86_64",
+            &manifest,
+            Some("llama.cpp"),
+            Some(&profile),
+        );
+        assert!(report.next_commands.is_empty());
+    }
+
+    #[test]
+    fn rx9070_q4km_profile_does_not_match_bf16_or_whisper_small_batch() {
+        let manifest = load_manifest(None).unwrap();
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("results/leaderboard/amd-rx-9070-radv-llama.json");
+        let raw = fs::read_to_string(&path).expect("rx9070 leaderboard file should exist");
+        let entry: LeaderboardEntry =
+            serde_json::from_str(&raw).expect("rx9070 leaderboard should parse");
+        let gpu = entry.gpu.expect("rx9070 gpu present");
+        let profile = entry.profile.expect("rx9070 profile present");
+
+        // Missing bf16 field in older JSON must deserialize as None, not false.
+        assert_eq!(gpu.bf16, None);
+
+        let report_llama = build_recommendation(
+            &gpu,
+            "linux",
+            "x86_64",
+            &manifest,
+            Some("llama.cpp"),
+            Some(&profile),
+        );
+        assert!(
+            !report_llama
+                .applicable_patches
+                .iter()
+                .any(|p| p.id == "llama-bf16-scalar")
+        );
+
+        let report_all =
+            build_recommendation(&gpu, "linux", "x86_64", &manifest, None, Some(&profile));
+        let whisper_batch = report_all
+            .applicable_patches
+            .iter()
+            .find(|p| p.id == "whisper-batch-n-mul-mat-add")
+            .unwrap();
+        assert_eq!(whisper_batch.matched_profile_share_pct, Some(0.0));
+    }
+
+    #[test]
+    fn whisper_repo_filter_suggests_whisper_profiling_command() {
+        let manifest = load_manifest(None).unwrap();
+        let gpu = make_gpu(
+            "AMD Radeon RX 6800 XT (RADV NAVI21)",
+            "AMD",
+            0x1002,
+            0x73BF,
+            "radv",
+            false,
+            true,
+            false,
+            Some(false),
+            Some("AMD_RDNA2"),
+        );
+
+        let report = build_recommendation(
+            &gpu,
+            "linux",
+            "x86_64",
+            &manifest,
+            Some("whisper.cpp"),
+            None,
+        );
+        assert!(
+            report
+                .next_commands
+                .iter()
+                .any(|c| c.contains("whisper-cli"))
         );
     }
 }

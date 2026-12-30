@@ -25,6 +25,8 @@
         }
       },
       "target_ops": ["FLASH_ATTN_EXT"],
+      "target_types": [],
+      "batch_mode": "any",
       "expected_gain": "1.76x-2.20x FLASH_ATTN_EXT op; +6% to +19% prompt throughput on RX 6800 XT (f16/q8_0 KV); tg128 neutral",
       "verification": "hardware_verified",
       "verified_on": [
@@ -56,6 +58,8 @@
         }
       },
       "target_ops": ["MUL_MAT"],
+      "target_types": ["q4_k", "q5_k", "q6_k", "q8_0", "q2_k", "q3_k", "q4_1", "q5_0", "q5_1", "iq4_nl", "iq4_xs"],
+      "batch_mode": "prefill",
       "expected_gain": "+11.5% to +14.4% pp512-pp4096 on Qwen2.5-3B Q4_K_M (RX 6800 XT); tg128 neutral",
       "verification": "hardware_verified",
       "verified_on": [
@@ -89,6 +93,8 @@
         }
       },
       "target_ops": ["MUL_MAT_ID"],
+      "target_types": ["q4_k", "q5_k", "q6_k", "q8_0", "q4_0"],
+      "batch_mode": "prefill",
       "expected_gain": "+4.7% to +9.1% pp512/pp2048 on OLMoE-1B-7B Q4_K_M (RX 6800 XT, COMPUTE clocks); tg128 neutral",
       "verification": "hardware_verified",
       "verified_on": [
@@ -118,7 +124,9 @@
         "uma": null,
         "requires": {}
       },
-      "target_ops": ["MUL_MAT", "MUL_MAT_VEC", "MUL_MAT_ID"],
+      "target_ops": ["MUL_MAT", "MUL_MAT_VEC", "MUL_MAT_ADD", "MUL_MAT_ID"],
+      "target_types": ["q4_k", "q4_0", "q8_0"],
+      "batch_mode": "decode",
       "expected_gain": "+5.0% to +6.0% tg128 on Q4_K_M and Q4_0, +1.8% on Q8_0 (RX 6800 XT, COMPUTE and auto clocks); pp512 neutral",
       "verification": "hardware_verified",
       "verified_on": [
@@ -149,6 +157,8 @@
         }
       },
       "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
+      "target_types": ["bf16"],
+      "batch_mode": "prefill",
       "expected_gain": "1.13x-1.40x large-K scalar bf16 MUL_MAT op (RX 6800 XT); cuts activation truncation error",
       "verification": "hardware_verified",
       "verified_on": [
@@ -180,6 +190,8 @@
         }
       },
       "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
+      "target_types": ["q6_k", "q3_k", "nvfp4"],
+      "batch_mode": "prefill",
       "expected_gain": "Unmeasured on hardware; -33.3% coopMatLoad and -15% LDS loads statically in SPIR-V",
       "verification": "static_only",
       "verified_on": [],
@@ -211,6 +223,8 @@
         }
       },
       "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
+      "target_types": ["q6_k", "q3_k", "nvfp4"],
+      "batch_mode": "prefill",
       "expected_gain": "Unmeasured on hardware; includes Patch A plus AMD_RDNA3-only BM=128x128 tile (42 KiB LDS)",
       "verification": "static_only",
       "verified_on": [],
@@ -241,13 +255,15 @@
         }
       },
       "target_ops": ["FLASH_ATTN_EXT"],
+      "target_types": [],
+      "batch_mode": "any",
       "expected_gain": "+33.7% to +35.5% pp2048 at depth 4096 on Qwen2.5-3B Q4_K_M with FA enabled (Windows Arc A770)",
       "verification": "hardware_verified",
       "verified_on": [
         "Intel Arc A770 16 GB (Windows, Intel 32.0.101.9034)"
       ],
       "conflicts_with": [],
-      "notes": "Gated strictly to Intel proprietary Windows driver and device 0x56A0 for masked 128-wide FP16 scalar FA (512 query rows, KV 2048-16384). Note: stock with FA off was still faster on that workload (~1,400 t/s)."
+      "notes": "Gated strictly to Intel proprietary Windows driver and device 0x56A0 for masked 128-wide FP16 scalar FA (512 query rows, KV 2048-16384). Test stock -fa 0 first: on Qwen2.5-3B pp2048@d4096, stock -fa 0 reached ~1,408 t/s vs. 929 t/s patched FA-on."
     },
     {
       "id": "whisper-decoder-graph-scale",
@@ -269,6 +285,8 @@
         "requires": {}
       },
       "target_ops": ["FLASH_ATTN_EXT", "SCALE"],
+      "target_types": [],
+      "batch_mode": "any",
       "expected_gain": "-2.8% to -5.4% decode and batched-decode runtime (RX 6800 XT)",
       "verification": "hardware_verified",
       "verified_on": [
@@ -297,6 +315,8 @@
         "requires": {}
       },
       "target_ops": ["NORM", "MUL", "ADD"],
+      "target_types": [],
+      "batch_mode": "any",
       "expected_gain": "-8.3% to -14.1% whisper-bench Total (-12.7% to -17.2% Decode) on RX 6800 XT",
       "verification": "hardware_verified",
       "verified_on": [
@@ -324,7 +344,9 @@
         "uma": null,
         "requires": {}
       },
-      "target_ops": ["MUL_MAT", "ADD"],
+      "target_ops": ["MUL_MAT", "MUL_MAT_ADD"],
+      "target_types": [],
+      "batch_mode": "small_batch",
       "expected_gain": "-6.4% to -7.8% whisper-bench Batchd (-5.0% to -5.4% whisper-cli Batchd) on RX 6800 XT; Decode neutral",
       "verification": "hardware_verified",
       "verified_on": [

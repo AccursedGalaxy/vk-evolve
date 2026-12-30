@@ -381,7 +381,11 @@ fn run_doctor(as_json: bool) -> ExitCode {
             if dev.fp16 { "yes" } else { "no" },
             if dev.int_dot { "yes" } else { "no" },
             if dev.coopmat { "yes" } else { "no" },
-            if dev.bf16 { "yes" } else { "no" },
+            match dev.bf16 {
+                Some(true) => "yes",
+                Some(false) => "no",
+                None => "unknown",
+            },
             arch_suffix,
         );
         for w in &dev.warnings {

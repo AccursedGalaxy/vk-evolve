@@ -826,7 +826,7 @@ mod tests {
                 fp16: true,
                 int_dot: true,
                 coopmat: false,
-                bf16: false,
+                bf16: Some(false),
                 architecture: Some("AMD_RDNA2".to_string()),
                 warnings: Vec::new(),
                 tips: Vec::new(),

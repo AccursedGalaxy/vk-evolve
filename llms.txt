@@ -1,6 +1,6 @@
 # vk-evolve
 
-> Agent-first Vulkan profiler, capability diagnostics, and hardware-verified compute shader patch registry for `ggml-vulkan` (`llama.cpp`, LM Studio, Ollama, `whisper.cpp`, and `stable-diffusion.cpp`) on consumer AMD Radeon, Intel Arc, and handheld or APU GPUs.
+> Vulkan profiler, capability diagnostics, and hardware-verified compute shader patch registry for `ggml-vulkan`, built and tested on `llama.cpp` and `whisper.cpp` (with LM Studio, Ollama, and `stable-diffusion.cpp` as `ggml-vulkan` integration targets) on consumer AMD Radeon, Intel Arc, and handheld or APU GPUs.
 
 Docs site: https://accursedgalaxy.github.io/vk-evolve/
 Full text (single-file bundle): https://accursedgalaxy.github.io/vk-evolve/llms-full.txt

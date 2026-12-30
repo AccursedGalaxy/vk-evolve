@@ -1,16 +1,16 @@
 # vk-evolve
 
-Agent-first Vulkan profiler, capability diagnostics, and verified speedup patch registry for `ggml-vulkan` (`llama.cpp`, LM Studio, Ollama, `whisper.cpp`, and `stable-diffusion.cpp`) on consumer AMD Radeon, Intel Arc, and handheld or APU GPUs.
+Vulkan profiler, capability diagnostics, and verified speedup patch registry for `ggml-vulkan`, built and tested on `llama.cpp` and `whisper.cpp` (with LM Studio, Ollama, and `stable-diffusion.cpp` as `ggml-vulkan` integration targets) on consumer AMD Radeon, Intel Arc, and handheld or APU GPUs.
 
 ## Use with a coding agent
 
 Point Claude Code, Codex, OpenCode, or Antigravity at this repo (or install [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md)) and paste:
 
 ```text
-Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to inspect my GPU with `vk-evolve doctor --json` and `vk-evolve recommend --json`, profile what is slowing down ggml-vulkan inference with `vk-evolve profile`, verify any matching speedup patches safely with Vulkan validation and back-to-back A/B benchmarks, and help me set up the fastest verified build.
+Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to inspect my GPU with `vk-evolve doctor --json` and `vk-evolve recommend --repo llama.cpp --json`, profile what is slowing down ggml-vulkan inference with `vk-evolve profile`, verify any matching speedup patches safely against a stock build from the same source commit with Vulkan validation and back-to-back A/B benchmarks, and help me set up the fastest verified build.
 ```
 
-`vk-evolve` prints ground-truth Vulkan hardware facts, structured JSON, GPU-matched patches from [`patches/manifest.json`](patches/manifest.json), and A/B benchmark diffs. Your agent handles OS and app wiring (LM Studio, Ollama, or local source builds).
+`vk-evolve` prints ground-truth Vulkan hardware facts, structured JSON, GPU- and workload-matched patches from [`patches/manifest.json`](patches/manifest.json), and A/B benchmark diffs. Your agent handles OS setup and local source builds.
 
 [`llama.cpp` merged our AMD RDNA Flash Attention optimization](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19, 2026. Vulkan builds that include [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c) already have it.
 
@@ -75,8 +75,8 @@ vk-evolve bench
 # Or use a local llama-bench binary and GGUF model
 vk-evolve bench --llama-bench ./llama-bench --model ./qwen2.5-3b-instruct-q4_k_m.gguf
 
-# Back-to-back A/B comparison against a patched llama-bench build (prints delta table + Markdown)
-vk-evolve bench --compare ./patched/llama-bench
+# Back-to-back A/B comparison against a patched llama-bench build from the same commit
+vk-evolve bench --llama-bench ./stock/llama-bench --compare ./patched/llama-bench --model ./qwen2.5-3b-instruct-q4_k_m.gguf
 ```
 
 ### 2. Check your GPU and match patches (`doctor` and `recommend`)

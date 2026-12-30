@@ -131,6 +131,8 @@ Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to diagnose slow Vul
 
 ## Guides & community leaderboard
 
+**Testing a patch?** [Report a patch result](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=patch-feedback.yml) even if it runs slower or fails a check. Stock `llama.cpp` tools are enough. Maintainers can [compare saved runs offline](CONTRIBUTING.md#review-a-submission-offline) with a source build.
+
 Across the four GPUs on the [community leaderboard](results/leaderboard/README.md#throughput-with-4096-tokens-in-context), filling 4,096 tokens of context cut `pp2048` throughput by 18.9% to 60.2% and generation throughput by 5.0% to 18.8%. Matrix multiplication took the largest share of GPU time in every full profile; during [generation on the Arc B580](docs/gpus/intel-arc-and-apus.md#arc-b580-on-windows), one `Q4_K` matrix-vector shape accounted for 34.7% of logged GPU time.
 
 If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Intel Arc, Steam Deck, ROG Ally, or Strix Halo, run stock `llama-bench` (or `vk-evolve bench`) and submit your JSON through the [Benchmark Submission form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) or a PR in [`results/leaderboard/`](results/leaderboard/README.md).
@@ -142,7 +144,7 @@ If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Intel Arc, Steam Deck, ROG 
 
 ## Repository layout & verification rules
 
-- `src/`: Rust CLI (`doctor`, `recommend`, `bench`, `profile`, `eval`, `sweep`, `leaderboard`).
+- `src/`: Rust CLI (`doctor`, `recommend`, `bench`, `compare`, `profile`, `eval`, `sweep`, `leaderboard`).
 - `patches/`: Machine-readable patch registry (`patches/manifest.json`) embedded in the CLI.
 - `docs/` and `skills/`: Profiling handbook, GPU guides, GitHub Pages site, and coding-agent skill.
 - `harnesses/` and `benchmarks/`: C++ shader micro-benchmarks and guarded GPU runner (`safe_gpu_run.sh`).

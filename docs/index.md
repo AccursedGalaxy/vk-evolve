@@ -95,7 +95,7 @@ Install the reusable skill for Claude Code, Codex, OpenCode, or Antigravity:
 
 <pre class="cmd"><code><span>npx skills add</span> <span>AccursedGalaxy/vk-evolve</span></code></pre>
 
-Or point your agent at the repo with the [machine-readable index](../llms.txt) and [patch manifest](https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json). The `vk-evolve` CLI (`doctor`, `bench`, `profile`, plus `recommend` in v0.3.0+ or source builds) prints structured JSON and checks local patch compatibility against your Git checkout.
+Or point your agent at the repo with the [machine-readable index](../llms.txt) and [patch manifest](https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json). The `vk-evolve` CLI (`doctor`, `recommend`, `bench`, `profile`) prints structured JSON and checks local patch compatibility against your Git checkout.
 
 ## Help test on your GPU
 
@@ -108,4 +108,4 @@ You don't need to install anything from this repo. Any AMD, Intel Arc, or handhe
   <li>Attach <code>bench.json</code> to a <a href="https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml">benchmark submission issue</a>.</li>
 </ol>
 
-Optional prebuilt Linux and Windows binaries for the `vk-evolve` CLI (`doctor`, `bench`, `profile`, with `recommend` in v0.3.0+ or source builds) are on [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases).
+Optional prebuilt Linux and Windows binaries for the `vk-evolve` CLI (`doctor`, `recommend`, `bench`, `profile`) are on [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases).

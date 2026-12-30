@@ -4,7 +4,13 @@ Vulkan profiler, capability diagnostics, and verified speedup patch registry for
 
 ## Use with a coding agent
 
-Point Claude Code, Codex, OpenCode, or Antigravity at this repo (or install [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md)) and paste:
+Install the skill for Claude Code, Codex, OpenCode, or Antigravity:
+
+```bash
+npx skills add AccursedGalaxy/vk-evolve
+```
+
+Or point your agent directly at this repo (or [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md)) and paste:
 
 ```text
 Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to diagnose slow Vulkan inference. Check the CLI version, profile my workload and run recommend with --repo and --checkout on my source tree. Keep my installed build as a control. Test compatible patches in a separate copy with Vulkan validation and same-commit benchmarks. Leave my checkout and power settings alone.
@@ -141,6 +147,7 @@ If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix
 
 ## Guides and agent index
 
+- [Troubleshooting slow Vulkan](https://accursedgalaxy.github.io/vk-evolve/docs/troubleshooting-slow-vulkan.html): BAR1/ReBAR limits, software fallbacks, Linux `amdgpu` clocks, Arc A770 4K context drops, and RDNA 3 `bf16` gaps.
 - [ggml-vulkan profiling handbook](https://accursedgalaxy.github.io/vk-evolve/docs/ggml-vulkan-profiling.html): `GGML_VK_PERF_LOGGER=1`, op-to-shader mapping, `RADV_DEBUG=shaderstats`, and safe validation.
 - GPU guides: [AMD RDNA 2](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/amd-rdna2.html), [AMD RDNA 3](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/amd-rdna3.html), [Intel Arc and AMD APUs](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/intel-arc-and-apus.html).
 - Machine-readable index and reusable coding-agent skill: [`llms.txt`](llms.txt) and [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md).

@@ -11,6 +11,7 @@ Benchmark submission form: https://github.com/AccursedGalaxy/vk-evolve/issues/ne
 
 ## Quick diagnostics (zero-CLI, stock llama.cpp / whisper.cpp)
 
+- [Troubleshooting slow llama.cpp Vulkan on AMD and Intel Arc](https://accursedgalaxy.github.io/vk-evolve/docs/troubleshooting-slow-vulkan.html): Fix 256 MiB BAR1/ReBAR limits, software fallbacks (`llvmpipe`, `Dozen`), Linux `amdgpu` clock traps, Arc A770 4K-context drops, and RDNA 3 `bf16` gaps.
 - [ggml-vulkan profiling and shader tuning handbook](https://accursedgalaxy.github.io/vk-evolve/docs/ggml-vulkan-profiling.html): Run `GGML_VK_PERF_LOGGER=1`, map slow ops to `vulkan-shaders/*.comp`, inspect `RADV_DEBUG=shaderstats`, and validate with `glslc`, `spirv-val`, and `VK_LAYER_KHRONOS_validation`.
 - [AMD RDNA 2 guide (RX 6600 / 6700 / 6800 / 6900 XT, Steam Deck)](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/amd-rdna2.html): Linux `amdgpu` `pp_dpm_mclk` / `COMPUTE` vs. `auto` clock check, plus verified `llama.cpp` and `whisper.cpp` patches.
 - [AMD RDNA 3 guide (RX 7600 / 7700 / 7800 / 7900 XT / XTX)](https://accursedgalaxy.github.io/vk-evolve/docs/gpus/amd-rdna3.html): `bf16` 4.6x to 5.8x Vulkan vs. ROCm WMMA audit and `Q6_K` `mul_mmq_cm1.comp` cooperative-matrix A/B test kit.
@@ -37,6 +38,9 @@ All RDNA 2 runtime measurements below are from a single AMD Radeon RX 6800 XT on
   - Kit instructions: https://accursedgalaxy.github.io/vk-evolve/results/llama-rdna3-q6k-ab-kit.html
   - Patch A (loop prefetch): https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-rdna3-q6k-loop-prefetch.patch
   - Patch B (`AMD_RDNA3`-only `BM=128`): https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-rdna3-q6k-full-bm128.patch
+- `llama.cpp` Windows Intel Arc A770 masked scalar Flash Attention K/V staging (+33.7% to +35.5% `pp2048` at depth 4,096 with FA enabled, base `cc69a1f76`):
+  - Patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/llama-flash-attn-a770.patch
+  - Report: https://accursedgalaxy.github.io/vk-evolve/results/llama-flash-attn-a770.html
 - `whisper.cpp` decoder optimizations (scale fold open upstream as `ggml-org/whisper.cpp#4244`, plus isolated `NORM_MUL_ADD` and Batch-N `MUL_MAT_ADD`):
   - Split report: https://accursedgalaxy.github.io/vk-evolve/results/whisper-decoder-split.html
   - Scale fold patch: https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/results/whisper-decoder-graph-scale.patch
@@ -50,5 +54,5 @@ All RDNA 2 runtime measurements below are from a single AMD Radeon RX 6800 XT on
 - `vk-evolve bench`: Run the standard `Qwen2.5-3B-Instruct-Q4_K_M` Vulkan benchmark (`--compare <path>` runs back-to-back A/B checks).
 - `vk-evolve profile`: Wrap `llama.cpp` or `whisper.cpp` with `GGML_VK_PERF_LOGGER=1` or parse a saved log (`--log <file>`).
 - [Patch manifest (`patches/manifest.json`)](https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json): Machine-readable registry of verified and experimental patches.
-- [Agent skill (`SKILL.md`)](https://github.com/AccursedGalaxy/vk-evolve/blob/main/skills/vk-evolve/SKILL.md): Reusable workflow for coding agents diagnosing and tuning `ggml-vulkan`.
+- [Agent skill (`SKILL.md`)](https://github.com/AccursedGalaxy/vk-evolve/blob/main/skills/vk-evolve/SKILL.md): Installable workflow for coding agents (`npx skills add AccursedGalaxy/vk-evolve`).
 - [Community GPU leaderboard](https://accursedgalaxy.github.io/vk-evolve/results/leaderboard/): Submitted GPU profiles and benchmark entries.

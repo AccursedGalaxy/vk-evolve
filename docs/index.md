@@ -81,16 +81,25 @@ The chart shows RX 6800 XT results on Mesa RADV. Bars use a fixed 0 to 20% scale
 ## Guides & hardware notes
 
 <ul class="rows">
+  <li><a href="./troubleshooting-slow-vulkan.md">Troubleshooting slow Vulkan</a><span>Fix BAR1/ReBAR limits, software fallbacks, Linux <code>amdgpu</code> clock traps, Arc A770 4K context drops, and RDNA 3 <code>bf16</code> gaps.</span></li>
   <li><a href="./ggml-vulkan-profiling.md">Profiling handbook</a><span><code>GGML_VK_PERF_LOGGER=1</code> workflow, mapping slow ops to <code>vulkan-shaders/*.comp</code>, <code>RADV_DEBUG=shaderstats</code>, and <code>spirv-val</code>.</span></li>
   <li><a href="./gpus/amd-rdna2.md">AMD RDNA 2</a><span>RX 6600 to 6900 XT and Steam Deck. Wave32 scalar patches, <code>amdgpu</code> clock traps, and verification steps.</span></li>
   <li><a href="./gpus/amd-rdna3.md">AMD RDNA 3</a><span>RX 7600 to 7900 XTX. <code>bf16</code> vs. ROCm WMMA audit (<code>RADV_EXPERIMENTAL=bfloat16</code> on Mesa 26.1+) and <code>Q6_K</code> coopmat A/B kit.</span></li>
-  <li><a href="./gpus/intel-arc-and-apus.md">Intel Arc &amp; AMD APUs</a><span>Arc A770 / B580 and Radeon 780M / 890M / Strix Halo. ReBAR / BAR1 checks and stock benchmark commands.</span></li>
+  <li><a href="./gpus/intel-arc-and-apus.md">Intel Arc &amp; AMD APUs</a><span>Arc A770 / B580 and Radeon 780M / 890M / Strix Halo. ReBAR / BAR1 checks, Windows A770/B580 profiles, and stock benchmark commands.</span></li>
   <li><a href="../results/leaderboard/README.md">GPU leaderboard</a><span>Community stock <code>llama-bench</code> and per-op <code>GGML_VK_PERF_LOGGER=1</code> baselines.</span></li>
 </ul>
 
+## Use with a coding agent
+
+Install the reusable skill for Claude Code, Codex, OpenCode, or Antigravity:
+
+<pre class="cmd"><code><span>npx skills add</span> <span>AccursedGalaxy/vk-evolve</span></code></pre>
+
+Or point your agent at the repo with the [machine-readable index](../llms.txt) and [patch manifest](https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json). The `vk-evolve` CLI (`doctor`, `recommend`, `bench`, `profile`) prints structured JSON and checks local patch compatibility against your Git checkout.
+
 ## Help test on your GPU
 
-You don't need to install anything from this repo. Any AMD, Intel Arc, or handheld GPU helps.
+You don't need to install anything from this repo. Any AMD, Intel Arc, or handheld GPU helps. Most needed right now: **AMD RX 7900 XTX / RDNA 3**, **Steam Deck / ROG Ally**, and **AMD Radeon 780M / 890M / Strix Halo**.
 
 <ol class="steps">
   <li>Download a Vulkan build from <a href="https://github.com/ggml-org/llama.cpp/releases">llama.cpp Releases</a> and the model <a href="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf"><code>qwen2.5-3b-instruct-q4_k_m.gguf</code></a> (1.96 GiB).</li>
@@ -99,4 +108,4 @@ You don't need to install anything from this repo. Any AMD, Intel Arc, or handhe
   <li>Attach <code>bench.json</code> to a <a href="https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml">benchmark submission issue</a>.</li>
 </ol>
 
-Optional prebuilt binaries for the `vk-evolve` CLI (`doctor`, `bench`, `profile`) are on [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases).
+Optional prebuilt Linux and Windows binaries for the `vk-evolve` CLI (`doctor`, `recommend`, `bench`, `profile`) are on [GitHub Releases](https://github.com/AccursedGalaxy/vk-evolve/releases).

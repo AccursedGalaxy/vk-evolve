@@ -31,6 +31,12 @@ The [leaderboard](../../results/leaderboard/README.md) includes all 35 timing bl
 
 The Q4_K shape ran 72 times per token. Check it first when profiling this model on another B580. The percentages divide summed operation times by summed block times. This short run at empty context cannot explain the slowdown at 4,096 tokens.
 
+## Arc A770 on Windows
+
+The [A770 submission](https://github.com/AccursedGalaxy/vk-evolve/pull/64) (driver 32.0.101.9034, ReBAR enabled) measured 2,376.15 tokens/s on `pp512` at empty context and 807.40 tokens/s (-66.0%) with 4,096 tokens in context. Stock `ggml-vulkan` disables cooperative matrices on Windows Xe1 discrete GPUs (`matrix cores: none`), so scalar `FLASH_ATTN_EXT` took 471.25 of 658.75 ms (71.5%) in the measured `pp512` block at depth 4,096.
+
+A follow-up [masked scalar Flash Attention K/V staging patch](../../results/llama-flash-attn-a770.md) raised `pp2048` at depth 4,096 from 694.86 to 929.24 tokens/s (+33.7%, and +35.5% in reverse order) with Flash Attention enabled, while stock `-fa 0` remained faster at about 1,400 tokens/s.
+
 ## 1. Check driver capabilities and BAR1 / ReBAR limits
 
 On Intel Arc (Alchemist A770 and Battlemage B580), disabled Resizable BAR (256 MiB BAR1 aperture) or older Mesa ANV builds cause severe Vulkan slowdowns. On APUs and multi-GPU laptops, `llama.cpp` can also pick the wrong Vulkan device or hit unified-memory limits.
@@ -63,9 +69,9 @@ GGML_VK_PERF_LOGGER=1 whisper-bench -m ggml-large-v3-turbo-q5_0.bin -t 8 2>&1 | 
 
 ## 3. What is currently missing (and needed to unlock upstream PRs)
 
-We do not own Intel Arc, Radeon 780M/890M, or Strix Halo hardware yet, so these targets have zero in-repo shader patches today. The highest-value submissions right now are:
+Community submissions now cover Windows Intel Arc A770 and B580, while Linux Mesa ANV and AMD APUs (Radeon 780M/890M, Strix Halo, Steam Deck) still lack baseline profiles. The highest-value submissions right now are:
 
-- Intel Arc A770 (Alchemist) and B580 (Battlemage): `GGML_VK_PERF_LOGGER=1` logs comparing `Q4_K_M`, `Q6_K`, and `Q8_0` prefill (`pp512`, `pp2048`) and decode (`tg128`) on Mesa ANV (26.1+) or Windows.
+- Intel Arc A770 (Alchemist) and B580 (Battlemage) on Linux Mesa ANV (26.1+), plus additional Windows A770 runs to verify the K/V staging lower bound.
 - AMD Radeon 780M / 890M and Strix Halo (RDNA 3 / 3.5): `llama-bench` JSON plus `whisper-bench` per-op traces to check whether `NORM_MUL_ADD` and `Batch-N MUL_MAT_ADD` help unified-memory APUs the same way they help RX 6800 XT.
 - Steam Deck (Van Gogh RDNA 2): `llama-bench` JSON to check whether RDNA 2 `tg128` and `flash_attn` patches scale down cleanly to 8 CUs.
 

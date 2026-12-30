@@ -65,10 +65,22 @@ defaults:
       path: "results/llama-rdna4-ab.md"
     values:
       title: "llama.cpp Vulkan patch tests on RX 9070"
+      description: "RX 9070 (RDNA 4, Mesa RADV) correctness and A/B tests for five llama.cpp ggml-vulkan patches against stock efa8709."
   - scope:
       path: "results/llama-bf16-scalar.md"
     values:
       title: "Scalar BF16 matrix multiply in llama.cpp"
+      description: "RX 6800 XT (RDNA 2, Mesa RADV) scalar bf16 MUL_MAT patch in llama.cpp ggml-vulkan: 1.13x to 1.40x faster on large-K shapes with lower numerical error."
+  - scope:
+      path: "results/llama-2a9fb59-ports.md"
+    values:
+      title: "Vulkan patch ports for llama.cpp 2a9fb59"
+      description: "Verification and RX 6800 XT A/B benchmarks for seven experimental ggml-vulkan patch ports targeting llama.cpp commit 2a9fb59."
+  - scope:
+      path: "results/llama-flash-attn-a770.md"
+    values:
+      title: "Masked scalar Flash Attention on Windows Arc A770"
+      description: "Windows Intel Arc A770 masked scalar Flash Attention K/V staging in llama.cpp ggml-vulkan: +33.7% to +35.5% pp2048 at depth 4096 with FA enabled."
   - scope:
       path: "results/phase0-whisper-baseline.md"
     values:

@@ -1,0 +1,3 @@
+interface:
+  display_name: "vk-evolve"
+  short_description: "Diagnose slow Vulkan runs in llama.cpp and whisper.cpp"

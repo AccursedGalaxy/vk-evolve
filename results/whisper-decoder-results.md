@@ -3,7 +3,7 @@
 ## Environment
 
 - Date: 2026-12-09
-- Host: `pegasus` (AMD Ryzen 7 5800X, 8c/16t, 32 GB DDR4, kernel `7.2.8-9-omarchy`)
+- Host: AMD Ryzen 7 5800X, 8c/16t, 32 GB DDR4, kernel `7.2.8-9-omarchy`
 - GPU: AMD Radeon RX 6800 XT (`RADV NAVI21`, `gfx1030`, 64 KB LDS, Wave32/64, no `VK_KHR_cooperative_matrix`)
 - Driver / Vulkan: Mesa `26.2.5-arch1.1` (RADV), Vulkan API `1.4.354`, `glslc 2026.4`
 - Upstream `whisper.cpp`: `45acbba` (`1.9.6-dev`, `ggml 1.2.0`), built with `-G Ninja -DGGML_VULKAN=1 -DCMAKE_BUILD_TYPE=Release`

@@ -3,11 +3,18 @@ name = "vk-evolve"
 version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Consumer-GPU Vulkan diagnostics, bottleneck profiling, and shader tuning for ggml-vulkan (whisper.cpp & llama.cpp)"
+description = "Diagnose slow Vulkan inference in llama.cpp and whisper.cpp, profile ggml-vulkan operations and check GPU patch compatibility."
 license = "MIT"
 repository = "https://github.com/AccursedGalaxy/vk-evolve"
+documentation = "https://accursedgalaxy.github.io/vk-evolve/"
+readme = "CRATE.md"
 keywords = ["vulkan", "ggml", "llama-cpp", "whisper-cpp", "gpu"]
 categories = ["command-line-utilities", "hardware-support"]
+include = [
+    "/src/**", "/tests/*.rs", "/LICENSE", "/CRATE.md",
+    "/skills/vk-evolve/**", "/patches/**",
+    "/results/leaderboard/**", "/results/llama-*", "/results/whisper-*",
+]
 
 [dependencies]
 ash = "0.38"

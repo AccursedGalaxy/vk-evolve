@@ -1,42 +1,49 @@
 ---
 name: vk-evolve
 description: |
-  Diagnose, profile, and optimize ggml-vulkan compute performance in llama.cpp and whisper.cpp on consumer AMD Radeon (RDNA 2, RDNA 3, RX 6800 XT, RX 7900 XTX, Radeon 780M, 890M, Strix Halo, Steam Deck) and Intel Arc (A770, B580) GPUs.
-  Use when users ask to speed up llama.cpp or whisper.cpp on Vulkan, debug slow prompt processing or tg128 decode, interpret GGML_VK_PERF_LOGGER=1 output, check Linux amdgpu pp_dpm_mclk and COMPUTE vs auto power profiles, inspect RADV_DEBUG=shaderstats, or validate ggml-vulkan shaders (flash_attn.comp, flash_attn_cm1.comp, mul_mmq.comp, mul_mat_vec_q) with glslc, spirv-val, and VK_LAYER_KHRONOS_validation.
+  Diagnose, profile, and optimize ggml-vulkan compute performance in llama.cpp, LM Studio, Ollama, whisper.cpp, and stable-diffusion.cpp on consumer AMD Radeon (RDNA 2, RDNA 3, RDNA 4, RX 6800 XT, RX 7900 XTX, Radeon 780M, 890M, Strix Halo, Steam Deck) and Intel Arc (A770, B580) GPUs.
+  Use when users ask to speed up ggml-vulkan inference, debug slow prompt processing or tg128 decode, run vk-evolve doctor/recommend/profile/bench, interpret GGML_VK_PERF_LOGGER=1 output, check Linux amdgpu pp_dpm_mclk and COMPUTE vs auto power profiles, inspect RADV_DEBUG=shaderstats, or validate ggml-vulkan shaders with glslc, spirv-val, and VK_LAYER_KHRONOS_validation.
 license: MIT
 ---
 
-# `vk-evolve`: `ggml-vulkan` profiling and optimization workflow
+# `vk-evolve`: `ggml-vulkan` profiling and speedup workflow
 
-Use this workflow when optimizing `llama.cpp` or `whisper.cpp` on Vulkan for consumer AMD, Intel, or handheld GPUs. Prefer stock `llama.cpp` / `whisper.cpp` commands when the user does not have `vk-evolve` installed.
+Use this workflow when a user asks to profile or speed up `ggml-vulkan` inference (`llama.cpp`, LM Studio, Ollama, `whisper.cpp`, or `stable-diffusion.cpp`) on consumer AMD, Intel, or handheld/APU GPUs. Prefer stock `llama.cpp` or `whisper.cpp` commands if the user does not have `vk-evolve` installed.
 
-## 1. Check hardware, driver, and power profiles first
+## 1. Probe hardware and match verified patches (`doctor` -> `recommend`)
 
-Before touching flags or shaders, rule out driver and clock issues:
+Start with ground-truth Vulkan capabilities and the embedded patch registry (`patches/manifest.json`):
 
-- Inspect Vulkan devices, ReBAR / 256 MiB BAR1 limits, subgroup sizes, `VK_KHR_cooperative_matrix`, and software fallbacks (`llvmpipe` / `lavapipe`):
-  ```bash
-  vk-evolve doctor
-  ```
-  (Or check `vulkaninfo --summary` if `vk-evolve` is not installed.)
-- On AMD Linux (`amdgpu`), check your active memory clock state and power profile (`BOOTUP_DEFAULT` / `auto` vs. locked `COMPUTE`) so DPM ramp behavior does not skew short `tg128` runs:
-  ```bash
-  cat /sys/class/drm/card*/device/pp_dpm_mclk
-  cat /sys/class/drm/card*/device/pp_power_profile_mode
-  ```
-  Always compare stock vs. patched on the same power profile, and verify decode gains under both `COMPUTE` and `auto` profiles at `d=0` and `d=4096`.
+```bash
+vk-evolve doctor --json
+vk-evolve recommend --json
+```
 
-## 2. Profile per-op bottlenecks with `GGML_VK_PERF_LOGGER=1`
+(If `vk-evolve` is not installed, run `vulkaninfo --summary` and fetch `https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/patches/manifest.json`.)
 
-Capture per-dispatch GPU timings on the real target model:
+Check these environment traps before touching flags or shaders:
+
+- Software fallbacks (`llvmpipe`, `swiftshader`, or Microsoft `Dozen`): install the native vendor ICD or select the hardware GPU with `GGML_VK_VISIBLE_DEVICES`.
+- Small host-visible VRAM window (`bar1_trap: true`): enable Above 4G Decoding and ReBAR in BIOS, or test `GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1`.
+- AMD RDNA 3 on Mesa RADV without `VK_KHR_shader_bfloat16`: on Mesa 26.1+, test `RADV_EXPERIMENTAL=bfloat16` if hardware `bf16` precision fits the workload.
+- AMD Linux (`amdgpu`) power profiles: default `auto` can leave VRAM clocks low during short `tg128` bursts. Check `/sys/class/drm/card*/device/pp_dpm_mclk` and `pp_power_profile_mode`, compare stock vs. patched on the same profile, and verify decode gains under both `COMPUTE` and `auto` at `d=0` and `d=4096`.
+
+Review `merged_upstream` in the `recommend` output so you do not re-apply patches that are already in current builds (such as `llama.cpp` #34153 / `50e24fd`). Check `verification` (`hardware_verified` vs. `static_only`) and `conflicts_with` before applying any patch.
+
+## 2. Profile per-op bottlenecks (`profile`)
+
+Capture per-dispatch GPU timings on the user's real model:
 
 ```bash
 GGML_VK_PERF_LOGGER=1 llama-bench \
-  -m <model>.gguf -fa 1 -p 512,2048 -n 128 -d 0,4096 -r 3 --delay 1 \
+  -m <model>.gguf -fa 1 -p 512,2048 -n 128 -d 0,4096 -r 1 --delay 1 \
   2>&1 | tee vk-perf.log
+
+vk-evolve profile --log vk-perf.log --json
+vk-evolve recommend --profile-log vk-perf.log --json
 ```
 
-Summarize the log with `vk-evolve profile --log vk-perf.log` (or rank op families directly from the log). Map the top op to its `ggml-vulkan` shader:
+Passing `--profile-log` to `recommend` ranks applicable patches by the share of GPU time spent in their target ops. Map remaining slow ops to their `ggml-vulkan` shaders:
 
 - `FLASH_ATTN_EXT`: `flash_attn.comp` (scalar / RDNA 2), `flash_attn_cm1.comp` (coopmat1 / RDNA 3 / Arc), `flash_attn_cm2.comp`
 - `MUL_MAT` (`n > 1`, prefill): `mul_mmq.comp` (integer-dot), `mul_mmq_cm1.comp` (coopmat1), `mul_mm.comp` (float / `bf16`)
@@ -44,21 +51,27 @@ Summarize the log with `vk-evolve profile --log vk-perf.log` (or rank op familie
 - `MUL_MAT_ID` (MoE): `mul_mmq.comp` (`MUL_MAT_ID`), `mul_mat_vec_q.comp`
 - `NORM`, `MUL`, `ADD` (`whisper.cpp` decoder): `norm.comp`, `mul.comp`, `add.comp`
 
-On Mesa RADV, check register spills with `RADV_DEBUG=shaderstats`.
+On Mesa RADV, inspect register pressure and spills with `RADV_DEBUG=shaderstats`.
 
-## 3. Check existing verified patches before writing new code
+## 3. Validate and A/B test every patch safely
 
-Consult `https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/llms.txt` for current hardware guides and raw `git apply` patches:
+Never report a speedup without correctness proof and a matched baseline:
 
-- AMD RDNA 2 (`docs/gpus/amd-rdna2.md`): verified `llama.cpp` patches for scalar Flash Attention, quantized prefill (`mul_mmq`), MoE prefill (`MUL_MAT_ID`), and `tg128` decode, plus `whisper.cpp` decoder patches.
-- AMD RDNA 3 (`docs/gpus/amd-rdna3.md`): `bf16` 4.6x to 5.8x slowdown audit and `Q6_K` `mul_mmq_cm1.comp` A/B test kit (statically verified, awaiting hardware timing).
-- Intel Arc and AMD APUs (`docs/gpus/intel-arc-and-apus.md`): ReBAR checks and stock benchmark submission commands.
-
-## 4. Validate every shader or dispatch change
-
-Never report a speedup without correctness proof:
-
-1. Compile and check SPIR-V statically with `glslc` and `spirv-val` (0 errors across all affected shader variants).
+1. Check static SPIR-V compilation when shaders change (`glslc` and `spirv-val`, 0 errors across affected variants).
 2. Run targeted `test-backend-ops test` with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (`val_errors=0`, `non_finite=0`, CPU-reference pass). Use narrow `-o <OP>` and `-p '<regex>'` filters; avoid `test-backend-ops perf` or `grad` on GPUs prone to transient power-spike shutdowns.
-3. Measure stock vs. patched back-to-back on the same commit SHA, model file, and clock profile (`llama-bench --delay 1` or `vk-evolve bench --compare ./patched/llama-bench`).
-4. Keep operator-level speedups separate from end-to-end throughput gains, and state single-GPU limits and regressions plainly.
+3. Run back-to-back A/B benchmarks on the same commit SHA, model file, and clock profile:
+   ```bash
+   vk-evolve bench --compare ./patched/llama-bench
+   ```
+   (Or run `llama-bench --delay 1` in ABBA order.)
+4. Keep operator-level speedups separate from end-to-end throughput gains, and report regressions or within-noise results plainly.
+
+## 4. Optional community report submission
+
+If the user wants to share baseline numbers for an under-tested GPU (AMD RX 6000/7000/9000, Intel Arc, Steam Deck, ROG Ally, Strix Halo):
+
+```bash
+vk-evolve bench --export my-gpu.json
+```
+
+The user can paste the JSON into the [Benchmark Submission issue form](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml) or open a PR under `results/leaderboard/`.

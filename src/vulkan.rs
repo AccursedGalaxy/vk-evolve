@@ -26,6 +26,10 @@ pub struct DeviceReport {
     pub fp16: bool,
     pub int_dot: bool,
     pub coopmat: bool,
+    #[serde(default)]
+    pub bf16: bool,
+    #[serde(default)]
+    pub architecture: Option<String>,
     pub warnings: Vec<String>,
     pub tips: Vec<String>,
 }
@@ -197,8 +201,15 @@ pub fn probe_vulkan() -> VulkanProbe {
         let int_dot = exts.contains("VK_KHR_shader_integer_dot_product")
             || (api_major > 1 || (api_major == 1 && api_minor >= 3));
         let coopmat = exts.contains("VK_KHR_cooperative_matrix");
+        let bf16 = exts.contains("VK_KHR_shader_bfloat16");
 
         let name = cstr_to_string(&base_props.device_name);
+        let architecture = detect_architecture(
+            base_props.vendor_id,
+            base_props.device_id,
+            &name,
+            uma,
+        );
         let driver_name = if has_driver_props {
             cstr_to_string(&driver_props.driver_name)
         } else {
@@ -261,7 +272,7 @@ pub fn probe_vulkan() -> VulkanProbe {
 
         if base_props.vendor_id == 0x1002
             && coopmat
-            && !exts.contains("VK_KHR_shader_bfloat16")
+            && !bf16
             && driver_name.to_ascii_lowercase().contains("radv")
         {
             tips.push(
@@ -299,6 +310,8 @@ pub fn probe_vulkan() -> VulkanProbe {
             fp16,
             int_dot,
             coopmat,
+            bf16,
+            architecture,
             warnings,
             tips,
         });
@@ -314,5 +327,128 @@ pub fn probe_vulkan() -> VulkanProbe {
             None
         },
         devices,
+    }
+}
+
+pub fn detect_architecture(
+    vendor_id: u32,
+    device_id: u32,
+    name: &str,
+    uma: bool,
+) -> Option<String> {
+    let lower = name.to_ascii_lowercase();
+    match vendor_id {
+        0x1002 => {
+            if uma {
+                return Some("AMD_APU".to_string());
+            }
+            if lower.contains("rx 90")
+                || lower.contains("navi4")
+                || lower.contains("navi 4")
+                || lower.contains("gfx12")
+            {
+                return Some("AMD_RDNA4".to_string());
+            }
+            if lower.contains("rx 79")
+                || lower.contains("rx 78")
+                || lower.contains("rx 77")
+                || lower.contains("rx 76")
+                || lower.contains("w7900")
+                || lower.contains("w7800")
+                || lower.contains("w7700")
+                || lower.contains("w7600")
+                || lower.contains("w7500")
+                || lower.contains("navi3")
+                || lower.contains("navi 3")
+                || lower.contains("gfx11")
+                || matches!(
+                    device_id,
+                    0x7448 | 0x744C | 0x7460 | 0x7461 | 0x7470 | 0x747E | 0x7480 | 0x7483 | 0x7489
+                )
+            {
+                return Some("AMD_RDNA3".to_string());
+            }
+            if lower.contains("rx 69")
+                || lower.contains("rx 68")
+                || lower.contains("rx 67")
+                || lower.contains("rx 66")
+                || lower.contains("rx 65")
+                || lower.contains("rx 64")
+                || lower.contains("w6800")
+                || lower.contains("w6600")
+                || lower.contains("w6400")
+                || lower.contains("navi2")
+                || lower.contains("navi 2")
+                || lower.contains("gfx103")
+                || (0x73A0..=0x73FF).contains(&device_id)
+                || (0x7420..=0x743F).contains(&device_id)
+            {
+                return Some("AMD_RDNA2".to_string());
+            }
+            if lower.contains("rx 57")
+                || lower.contains("rx 56")
+                || lower.contains("rx 55")
+                || lower.contains("rx 53")
+                || lower.contains("navi1")
+                || lower.contains("navi 1")
+                || lower.contains("gfx101")
+                || (0x7310..=0x736F).contains(&device_id)
+            {
+                return Some("AMD_RDNA1".to_string());
+            }
+            None
+        }
+        0x8086 => {
+            if (0xE200..=0xE22F).contains(&device_id) || lower.contains("arc b") {
+                return Some("INTEL_ARC_BATTLEMAGE".to_string());
+            }
+            if (0x5690..=0x56CF).contains(&device_id) || lower.contains("arc a") {
+                return Some("INTEL_ARC_ALCHEMIST".to_string());
+            }
+            if uma {
+                return Some("INTEL_IGPU".to_string());
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::detect_architecture;
+
+    #[test]
+    fn detects_known_consumer_gpu_architectures() {
+        assert_eq!(
+            detect_architecture(0x1002, 0x73BF, "AMD Radeon RX 6800 XT (RADV NAVI21)", false)
+                .as_deref(),
+            Some("AMD_RDNA2")
+        );
+        assert_eq!(
+            detect_architecture(0x1002, 0x744C, "AMD Radeon RX 7900 XTX (RADV NAVI31)", false)
+                .as_deref(),
+            Some("AMD_RDNA3")
+        );
+        assert_eq!(
+            detect_architecture(0x1002, 0x7550, "AMD Radeon RX 9070 (RADV GFX1201)", false)
+                .as_deref(),
+            Some("AMD_RDNA4")
+        );
+        assert_eq!(
+            detect_architecture(0x1002, 0x15BF, "AMD Radeon 780M Graphics (RADV PHOENIX)", true)
+                .as_deref(),
+            Some("AMD_APU")
+        );
+        assert_eq!(
+            detect_architecture(0x8086, 0x56A0, "Intel(R) Arc(TM) A770 Graphics", false)
+                .as_deref(),
+            Some("INTEL_ARC_ALCHEMIST")
+        );
+        assert_eq!(
+            detect_architecture(0x8086, 0xE20B, "Intel(R) Arc(TM) B580 Graphics", false)
+                .as_deref(),
+            Some("INTEL_ARC_BATTLEMAGE")
+        );
     }
 }

@@ -1,6 +1,16 @@
 # vk-evolve
 
-Vulkan diagnostics, bottleneck profiling, and shader tuning for `ggml-vulkan` (`whisper.cpp` and `llama.cpp`) on consumer GPUs.
+Agent-first Vulkan profiler, capability diagnostics, and verified speedup patch registry for `ggml-vulkan` (`llama.cpp`, LM Studio, Ollama, `whisper.cpp`, and `stable-diffusion.cpp`) on consumer AMD Radeon, Intel Arc, and handheld or APU GPUs.
+
+## Use with a coding agent
+
+Point Claude Code, Codex, OpenCode, or Antigravity at this repo (or install [`skills/vk-evolve/SKILL.md`](skills/vk-evolve/SKILL.md)) and paste:
+
+```text
+Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to inspect my GPU with `vk-evolve doctor --json` and `vk-evolve recommend --json`, profile what is slowing down ggml-vulkan inference with `vk-evolve profile`, verify any matching speedup patches safely with Vulkan validation and back-to-back A/B benchmarks, and help me set up the fastest verified build.
+```
+
+`vk-evolve` prints ground-truth Vulkan hardware facts, structured JSON, GPU-matched patches from [`patches/manifest.json`](patches/manifest.json), and A/B benchmark diffs. Your agent handles OS and app wiring (LM Studio, Ollama, or local source builds).
 
 [`llama.cpp` merged our AMD RDNA Flash Attention optimization](https://github.com/ggml-org/llama.cpp/pull/34153) on December 19, 2026. Vulkan builds that include [`50e24fd`](https://github.com/ggml-org/llama.cpp/commit/50e24fd01401215f3d090d3dc639d6c242d7de1c) already have it.
 
@@ -69,12 +79,14 @@ vk-evolve bench --llama-bench ./llama-bench --model ./qwen2.5-3b-instruct-q4_k_m
 vk-evolve bench --compare ./patched/llama-bench
 ```
 
-### 2. Check your GPU (`doctor`)
+### 2. Check your GPU and match patches (`doctor` and `recommend`)
 
-Reads your installed Vulkan driver (`libvulkan.so.1` or `vulkan-1.dll`) directly to report VRAM, ReBAR and 256 MiB BAR1 limits, subgroup sizes, `VK_KHR_cooperative_matrix`, and software-renderer fallbacks:
+Reads your installed Vulkan driver (`libvulkan.so.1` or `vulkan-1.dll`) directly to report VRAM, ReBAR and 256 MiB BAR1 limits, subgroup sizes, `VK_KHR_cooperative_matrix`, `VK_KHR_shader_bfloat16`, and software-renderer fallbacks, then matches your GPU against [`patches/manifest.json`](patches/manifest.json):
 
 ```bash
 vk-evolve doctor
+vk-evolve recommend
+vk-evolve recommend --repo llama.cpp --profile-log vk-perf.log --json
 ```
 
 ### 3. Find bottlenecks (`profile`)
@@ -125,7 +137,8 @@ If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Steam Deck, ROG Ally, Strix
 
 ## Repository layout
 
-- `src/`: Rust CLI (`doctor`, `bench`, `profile`, `eval`, `sweep`, `leaderboard`).
+- `src/`: Rust CLI (`doctor`, `recommend`, `bench`, `profile`, `eval`, `sweep`, `leaderboard`).
+- `patches/`: machine-readable patch registry (`patches/manifest.json`) embedded into the CLI.
 - `docs/`: profiling handbook, per-GPU guides, and GitHub Pages config.
 - `skills/`: installable agent skill (`skills/vk-evolve/SKILL.md`).
 - `harnesses/`: C++ Vulkan micro-benchmarks that compile, validate, verify against CPU reference, and time individual shaders.

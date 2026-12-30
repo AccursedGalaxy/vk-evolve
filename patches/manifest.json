@@ -1,0 +1,365 @@
+{
+  "schema_version": 1,
+  "raw_base_url": "https://raw.githubusercontent.com/AccursedGalaxy/vk-evolve/main/",
+  "patches": [
+    {
+      "id": "llama-flash-attn-rdna2",
+      "repo": "llama.cpp",
+      "title": "Wave32 scalar Flash Attention (Q_IN_REGS, exp2, fma)",
+      "patch_path": "results/llama-flash-attn-rdna2.patch",
+      "report_path": "results/llama-flash-attn-rdna2.md",
+      "base_commit": "de96f03",
+      "status": "merged_upstream",
+      "upstream_pr": "https://github.com/ggml-org/llama.cpp/pull/34153",
+      "merged_commit": "50e24fd",
+      "match": {
+        "vendors": ["AMD"],
+        "architectures": ["AMD_RDNA2", "AMD_APU"],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": null,
+        "requires": {
+          "fp16": true,
+          "coopmat": false
+        }
+      },
+      "target_ops": ["FLASH_ATTN_EXT"],
+      "target_types": [],
+      "batch_mode": "any",
+      "expected_gain": "1.76x-2.20x FLASH_ATTN_EXT op; +6% to +19% prompt throughput on RX 6800 XT (f16/q8_0 KV); tg128 neutral",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [],
+      "notes": "Already merged in llama.cpp commit 50e24fd (#34153). Current llama.cpp builds do not need this patch."
+    },
+    {
+      "id": "llama-prefill-rdna2",
+      "repo": "llama.cpp",
+      "title": "Quantized prefill (mul_mmq) large tiles and LDS indexing",
+      "patch_path": "results/llama-prefill-rdna2.patch",
+      "report_path": "results/llama-prefill-rdna2.md",
+      "base_commit": "efa8709",
+      "status": "upstream_pr_open",
+      "upstream_pr": "https://github.com/ggml-org/llama.cpp/pull/36135",
+      "merged_commit": null,
+      "match": {
+        "vendors": ["AMD"],
+        "architectures": ["AMD_RDNA2"],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": false,
+        "requires": {
+          "int_dot": true,
+          "coopmat": false
+        }
+      },
+      "target_ops": ["MUL_MAT"],
+      "target_types": ["q4_k", "q5_k", "q6_k", "q8_0", "q2_k", "q3_k", "q4_1", "q5_0", "q5_1", "iq4_nl", "iq4_xs"],
+      "batch_mode": "prefill",
+      "expected_gain": "+11.5% to +14.4% pp512-pp4096 on Qwen2.5-3B Q4_K_M (RX 6800 XT); tg128 neutral",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [
+        "llama-moe-rdna2"
+      ],
+      "notes": "Shared mul_mmq.comp indexing and Q5_K/Q6_K BK_STEP=2 also affect other non-coopmat integer-dot GPUs. Open upstream PR #36135 is rebased onto df263f8."
+    },
+    {
+      "id": "llama-moe-rdna2",
+      "repo": "llama.cpp",
+      "title": "MoE prefill (MUL_MAT_ID) BK_STEP=4 and RDNA 2 128x64 tile",
+      "patch_path": "results/llama-moe-rdna2.patch",
+      "report_path": "results/llama-moe-rdna2.md",
+      "base_commit": "efa8709",
+      "status": "unsubmitted",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": ["AMD"],
+        "architectures": ["AMD_RDNA2"],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": false,
+        "requires": {
+          "int_dot": true,
+          "coopmat": false
+        }
+      },
+      "target_ops": ["MUL_MAT_ID"],
+      "target_types": ["q4_k", "q5_k", "q6_k", "q8_0", "q4_0"],
+      "batch_mode": "prefill",
+      "expected_gain": "+4.7% to +9.1% pp512/pp2048 on OLMoE-1B-7B Q4_K_M (RX 6800 XT, COMPUTE clocks); tg128 neutral",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [
+        "llama-prefill-rdna2"
+      ],
+      "notes": "Targets stock efa8709 and conflicts with llama-prefill-rdna2.patch. Dense prefill and auto clocks are not yet measured on this patch."
+    },
+    {
+      "id": "llama-tg128-rdna2",
+      "repo": "llama.cpp",
+      "title": "RDNA 2 single-token decode (tg128) workgroup and float-dequant heuristics",
+      "patch_path": "results/llama-tg128-rdna2.patch",
+      "report_path": "results/llama-tg128-rdna2.md",
+      "base_commit": "efa8709",
+      "status": "unsubmitted",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": ["AMD"],
+        "architectures": ["AMD_RDNA2"],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": null,
+        "requires": {}
+      },
+      "target_ops": ["MUL_MAT", "MUL_MAT_VEC", "MUL_MAT_ADD", "MUL_MAT_ID"],
+      "target_types": ["q4_k", "q4_0", "q8_0"],
+      "batch_mode": "decode",
+      "expected_gain": "+5.0% to +6.0% tg128 on Q4_K_M and Q4_0, +1.8% on Q8_0 (RX 6800 XT, COMPUTE and auto clocks); pp512 neutral",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [],
+      "notes": "Gated strictly to AMD_RDNA2. Verify decode gains under both COMPUTE and auto power profiles on Linux amdgpu."
+    },
+    {
+      "id": "llama-bf16-scalar",
+      "repo": "llama.cpp",
+      "title": "Scalar bf16 MUL_MAT BK=32 widening and direct bf16xf32 pipeline",
+      "patch_path": "results/llama-bf16-scalar.patch",
+      "report_path": "results/llama-bf16-scalar.md",
+      "base_commit": "efa8709",
+      "status": "unsubmitted",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": [],
+        "architectures": [],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": null,
+        "requires": {
+          "bf16": false
+        }
+      },
+      "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
+      "target_types": ["bf16"],
+      "batch_mode": "prefill",
+      "expected_gain": "1.13x-1.40x large-K scalar bf16 MUL_MAT op (RX 6800 XT); cuts activation truncation error",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [],
+      "notes": "Operator-level benchmark on RX 6800 XT only; end-to-end gain depends on how many weights remain in bf16. On RDNA 3 with Mesa 26.1+, prefer testing RADV_EXPERIMENTAL=bfloat16 first."
+    },
+    {
+      "id": "llama-rdna3-q6k-loop-prefetch",
+      "repo": "llama.cpp",
+      "title": "RDNA 3 Q6_K coopmat1 loop hoisting and scale prefetch (Patch A)",
+      "patch_path": "results/llama-rdna3-q6k-loop-prefetch.patch",
+      "report_path": "results/llama-rdna3-q6k-ab-kit.md",
+      "base_commit": "efa8709",
+      "status": "experimental",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": ["AMD"],
+        "architectures": ["AMD_RDNA3"],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": false,
+        "requires": {
+          "coopmat": true,
+          "int_dot": true
+        }
+      },
+      "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
+      "target_types": ["q6_k", "q3_k", "nvfp4"],
+      "batch_mode": "prefill",
+      "expected_gain": "Unmeasured on hardware; -33.3% coopMatLoad and -15% LDS loads statically in SPIR-V",
+      "verification": "static_only",
+      "verified_on": [],
+      "conflicts_with": [
+        "llama-rdna3-q6k-full-bm128"
+      ],
+      "notes": "Statically verified with glslc and spirv-val (0 errors across 6 variants). Awaiting RX 7900 XTX hardware validation and A/B timing."
+    },
+    {
+      "id": "llama-rdna3-q6k-full-bm128",
+      "repo": "llama.cpp",
+      "title": "RDNA 3 Q6_K coopmat1 loop prefetch plus BM=128 tile (Patch B)",
+      "patch_path": "results/llama-rdna3-q6k-full-bm128.patch",
+      "report_path": "results/llama-rdna3-q6k-ab-kit.md",
+      "base_commit": "efa8709",
+      "status": "experimental",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": ["AMD"],
+        "architectures": ["AMD_RDNA3"],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": false,
+        "requires": {
+          "coopmat": true,
+          "int_dot": true
+        }
+      },
+      "target_ops": ["MUL_MAT", "MUL_MAT_ID"],
+      "target_types": ["q6_k", "q3_k", "nvfp4"],
+      "batch_mode": "prefill",
+      "expected_gain": "Unmeasured on hardware; includes Patch A plus AMD_RDNA3-only BM=128x128 tile (42 KiB LDS)",
+      "verification": "static_only",
+      "verified_on": [],
+      "conflicts_with": [
+        "llama-rdna3-q6k-loop-prefetch"
+      ],
+      "notes": "Statically verified with glslc and spirv-val (0 errors across 6 variants). Awaiting RX 7900 XTX hardware validation and A/B timing."
+    },
+    {
+      "id": "llama-flash-attn-a770",
+      "repo": "llama.cpp",
+      "title": "Intel Arc A770 Windows masked scalar Flash Attention K/V staging",
+      "patch_path": "results/llama-flash-attn-a770.patch",
+      "report_path": "results/llama-flash-attn-a770.md",
+      "base_commit": "cc69a1f",
+      "status": "unsubmitted",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": ["Intel"],
+        "architectures": ["INTEL_ARC_ALCHEMIST"],
+        "device_ids": ["0x56A0"],
+        "os": ["windows"],
+        "drivers": ["Intel"],
+        "uma": false,
+        "requires": {
+          "fp16": true
+        }
+      },
+      "target_ops": ["FLASH_ATTN_EXT"],
+      "target_types": [],
+      "batch_mode": "any",
+      "masked_prefill": {
+        "head_dim": 128,
+        "query_rows": 512,
+        "min_kv": 2048,
+        "max_kv": 16384
+      },
+      "expected_gain": "+33.7% to +35.5% pp2048 at depth 4096 on Qwen2.5-3B Q4_K_M with FA enabled (Windows Arc A770)",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "Intel Arc A770 16 GB (Windows, Intel 32.0.101.9034)"
+      ],
+      "conflicts_with": [],
+      "notes": "Gated strictly to Intel proprietary Windows driver and device 0x56A0 for masked 128-wide FP16 scalar FA (512 query rows, KV 2048-16384). Test stock -fa 0 first: on Qwen2.5-3B pp2048@d4096, stock -fa 0 reached ~1,408 t/s vs. 929 t/s patched FA-on."
+    },
+    {
+      "id": "whisper-decoder-graph-scale",
+      "repo": "whisper.cpp",
+      "title": "Fold decoder self-attention Q/K scale into flash_attn_ext",
+      "patch_path": "results/whisper-decoder-graph-scale.patch",
+      "report_path": "results/whisper-decoder-results.md",
+      "base_commit": "45acbba",
+      "status": "upstream_pr_open",
+      "upstream_pr": "https://github.com/ggml-org/whisper.cpp/pull/4244",
+      "merged_commit": null,
+      "match": {
+        "vendors": [],
+        "architectures": [],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": null,
+        "requires": {}
+      },
+      "target_ops": ["FLASH_ATTN_EXT", "SCALE"],
+      "target_types": [],
+      "batch_mode": "any",
+      "expected_gain": "-2.8% to -5.4% decode and batched-decode runtime (RX 6800 XT, standalone in whisper.cpp#4244)",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [],
+      "notes": "Cross-vendor graph optimization open upstream as whisper.cpp#4244; standalone -2.8% to -5.4% decode numbers are recorded on PR #4244 while whisper-decoder-results.md reports the combined Opt 4 run (RX 6800 XT only)."
+    },
+    {
+      "id": "whisper-norm-mul-add",
+      "repo": "whisper.cpp",
+      "title": "Fused NORM_MUL_ADD with 1D broadcast bias and subgroupAdd reduction",
+      "patch_path": "results/whisper-norm-mul-add.patch",
+      "report_path": "results/whisper-decoder-split.md",
+      "base_commit": "45acbba",
+      "status": "unsubmitted",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": [],
+        "architectures": [],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": null,
+        "requires": {}
+      },
+      "target_ops": ["NORM", "MUL", "ADD"],
+      "target_types": [],
+      "batch_mode": "any",
+      "expected_gain": "-8.3% to -14.1% whisper-bench Total (-12.7% to -17.2% Decode) on RX 6800 XT",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [],
+      "notes": "Cross-vendor ggml-vulkan shader and fusion path; measured on RX 6800 XT only (locked COMPUTE clocks)."
+    },
+    {
+      "id": "whisper-batch-n-mul-mat-add",
+      "repo": "whisper.cpp",
+      "title": "Extend MUL_MAT_ADD bias and residual fusion to small batches",
+      "patch_path": "results/whisper-batch-n-mul-mat-add.patch",
+      "report_path": "results/whisper-decoder-split.md",
+      "base_commit": "45acbba",
+      "status": "unsubmitted",
+      "upstream_pr": null,
+      "merged_commit": null,
+      "match": {
+        "vendors": [],
+        "architectures": [],
+        "device_ids": [],
+        "os": [],
+        "drivers": [],
+        "uma": null,
+        "requires": {}
+      },
+      "target_ops": ["MUL_MAT", "MUL_MAT_ADD"],
+      "target_types": [],
+      "batch_mode": "small_batch",
+      "expected_gain": "-6.4% to -7.8% whisper-bench Batchd (-5.0% to -5.4% whisper-cli Batchd) on RX 6800 XT; Decode neutral",
+      "verification": "hardware_verified",
+      "verified_on": [
+        "AMD Radeon RX 6800 XT (RDNA 2, Mesa RADV)"
+      ],
+      "conflicts_with": [],
+      "notes": "Cross-vendor ggml-vulkan fusion path; measured on RX 6800 XT only (locked COMPUTE clocks)."
+    }
+  ]
+}

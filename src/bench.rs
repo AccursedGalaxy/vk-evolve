@@ -1223,6 +1223,8 @@ Available devices:
             fp16: true,
             int_dot: true,
             coopmat: false,
+            bf16: Some(false),
+            architecture: Some("AMD_RDNA2".to_string()),
             warnings: vec![],
             tips: vec![],
         }

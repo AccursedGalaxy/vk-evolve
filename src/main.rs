@@ -2,6 +2,7 @@ mod bench;
 mod harness;
 mod leaderboard;
 mod perf_log;
+mod recommend;
 mod vulkan;
 
 use clap::{Parser, Subcommand};
@@ -31,6 +32,9 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+
+    /// Match this GPU against verified ggml-vulkan patches and known bottlenecks
+    Recommend(RecommendArgs),
 
     /// Run the standard llama.cpp Vulkan benchmark (or import stock llama-bench JSON)
     Bench(Box<BenchArgs>),
@@ -83,6 +87,29 @@ enum Commands {
         #[command(subcommand)]
         action: LeaderboardAction,
     },
+}
+
+#[derive(clap::Args)]
+struct RecommendArgs {
+    /// Vulkan GPU index to target (from `vk-evolve doctor`)
+    #[arg(long)]
+    gpu: Option<usize>,
+
+    /// Filter recommendations to one target repo (e.g. "llama.cpp" or "whisper.cpp")
+    #[arg(long)]
+    repo: Option<String>,
+
+    /// Optional GGML_VK_PERF_LOGGER=1 log file to rank patches by measured slow ops
+    #[arg(long)]
+    profile_log: Option<PathBuf>,
+
+    /// Optional path to a custom patches/manifest.json (defaults to the embedded manifest)
+    #[arg(long)]
+    manifest: Option<PathBuf>,
+
+    /// Output machine-readable JSON
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(clap::Args)]
@@ -340,8 +367,13 @@ fn run_doctor(as_json: bool) -> ExitCode {
                 "NO"
             }
         );
+        let arch_suffix = dev
+            .architecture
+            .as_deref()
+            .map(|a| format!(" | Arch: {a}"))
+            .unwrap_or_default();
         println!(
-            "  Subgroup: {} (range {}..={}) | LDS: {} KB | FP16: {} | IntDot: {} | CoopMat: {}",
+            "  Subgroup: {} (range {}..={}) | LDS: {} KB | FP16: {} | IntDot: {} | CoopMat: {} | BF16: {}{}",
             dev.subgroup_size,
             dev.min_subgroup_size,
             dev.max_subgroup_size,
@@ -349,6 +381,12 @@ fn run_doctor(as_json: bool) -> ExitCode {
             if dev.fp16 { "yes" } else { "no" },
             if dev.int_dot { "yes" } else { "no" },
             if dev.coopmat { "yes" } else { "no" },
+            match dev.bf16 {
+                Some(true) => "yes",
+                Some(false) => "no",
+                None => "unknown",
+            },
+            arch_suffix,
         );
         for w in &dev.warnings {
             println!("  [WARN] {w}");
@@ -1300,10 +1338,87 @@ fn run_bench(args: BenchArgs) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn run_recommend(args: RecommendArgs) -> ExitCode {
+    let probe = vulkan::probe_vulkan();
+    if !probe.available {
+        eprintln!(
+            "Vulkan error: {}",
+            probe
+                .error
+                .unwrap_or_else(|| "No Vulkan devices found.".to_string())
+        );
+        return ExitCode::FAILURE;
+    }
+
+    let visible_env = std::env::var("GGML_VK_VISIBLE_DEVICES").ok();
+    let gpu = match leaderboard::select_export_gpu(&probe.devices, args.gpu, visible_env.as_deref())
+    {
+        Ok(Some(g)) => g,
+        Ok(None) => {
+            eprintln!("No Vulkan GPU available.");
+            return ExitCode::FAILURE;
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let manifest = match recommend::load_manifest(args.manifest.as_deref()) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let profile = if let Some(log_path) = &args.profile_log {
+        let raw = match fs::read_to_string(log_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Failed to read profile log {}: {e}", log_path.display());
+                return ExitCode::FAILURE;
+            }
+        };
+        let summary = perf_log::parse_perf_log(&raw);
+        if summary.blocks == 0 {
+            eprintln!(
+                "No `Vulkan Timings:` blocks found in {}.",
+                log_path.display()
+            );
+            return ExitCode::FAILURE;
+        }
+        Some(summary)
+    } else {
+        None
+    };
+
+    let report = recommend::build_recommendation(
+        &gpu,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        &manifest,
+        args.repo.as_deref(),
+        profile.as_ref(),
+    );
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_default()
+        );
+    } else {
+        recommend::print_human(&report);
+    }
+
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
         Commands::Doctor { json } => run_doctor(json),
+        Commands::Recommend(args) => run_recommend(args),
         Commands::Bench(args) => run_bench(*args),
         Commands::Profile(args) => run_profile(args),
         Commands::Eval {

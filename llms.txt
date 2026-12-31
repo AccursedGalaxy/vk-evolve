@@ -12,7 +12,7 @@ Benchmark submission form: https://github.com/AccursedGalaxy/vk-evolve/issues/ne
 ## Voxtype dictation
 
 - [Voxtype replay and desktop setup](https://github.com/AccursedGalaxy/vk-evolve/blob/main/benchmarks/voxtype.md). Run `vk-evolve voxtype --candidate /path/to/voxtype recording.wav` from the project or release root on Linux with AMD memory counters. Native VoxASR uses its own Vulkan backend.
-- [Dictation results](https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/voxtype-dictation.md). Check exact text, recognition time, delivery and idle VRAM separately. Keep recordings and transcripts local.
+- [Dictation results](https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/voxtype-dictation.md). The CLI measures transcription time. Desktop timings include recognition and typing. Keep recordings and transcripts local.
 
 ## Quick diagnostics (zero-CLI, stock llama.cpp / whisper.cpp)
 

@@ -18,7 +18,7 @@ use std::time::Duration;
 #[command(
     name = "vk-evolve",
     version,
-    about = "Vulkan diagnostics, ggml-vulkan shader tuning and Voxtype dictation benchmarks"
+    about = "Consumer-GPU Vulkan diagnostics, bottleneck profiling, and shader tuning for ggml-vulkan"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -40,7 +40,7 @@ enum Commands {
     /// Run the standard llama.cpp Vulkan benchmark (or import stock llama-bench JSON)
     Bench(Box<BenchArgs>),
 
-    /// Compare local Voxtype builds on the same audio (Linux AMD, from the project or release root)
+    /// Experimental Voxtype replay on Linux AMD GPUs (run from project or release root)
     Voxtype {
         /// Local Voxtype executable to compare against voxtype on PATH
         #[arg(long)]
@@ -57,6 +57,10 @@ enum Commands {
         /// Paired runs per clip, alternating order
         #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=3))]
         pairs: u8,
+
+        /// Detect the language or use fixed English to skip detection
+        #[arg(long, default_value = "auto", value_parser = ["auto", "en"])]
+        language: String,
     },
 
     /// Compare saved llama-bench JSON files from the same commit, offline
@@ -1529,6 +1533,7 @@ fn main() -> ExitCode {
             audio,
             saved,
             pairs,
+            language,
         } => {
             if !cfg!(target_os = "linux") {
                 eprintln!("Voxtype replay needs Linux AMD GPU memory counters.");
@@ -1545,7 +1550,9 @@ fn main() -> ExitCode {
                 .arg("--candidate")
                 .arg(candidate)
                 .arg("--pairs")
-                .arg(pairs.to_string());
+                .arg(pairs.to_string())
+                .arg("--language")
+                .arg(language);
             if let Some(dir) = saved {
                 cmd.arg("--saved").arg(dir);
             } else {

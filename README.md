@@ -2,7 +2,7 @@
 
 # vk-evolve
 
-Vulkan diagnostics, profiling and shader tuning for `ggml-vulkan`, plus [Voxtype dictation benchmarks](#voxtype-dictation) for the native VoxASR backend.
+Vulkan diagnostics, bottleneck profiling, and verified compute shader patches for `ggml-vulkan` on consumer AMD Radeon, Intel Arc, and handheld or APU GPUs.
 
 [![Release](https://img.shields.io/github/v/release/AccursedGalaxy/vk-evolve?style=flat-square&color=1f6feb)](https://github.com/AccursedGalaxy/vk-evolve/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/AccursedGalaxy/vk-evolve/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/AccursedGalaxy/vk-evolve/actions/workflows/ci.yml)
@@ -131,9 +131,10 @@ Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to diagnose slow Vul
 
 ## Voxtype dictation
 
-On Linux with AMD GPU memory counters, compare the installed Voxtype with
-a local Vulkan build using the same recording. Run from the project or
-release root with the desktop daemon idle.
+This experimental benchmark targets VoxASR, which has its own Vulkan
+backend. On Linux with AMD GPU memory counters, compare the installed
+Voxtype with a local build on the same recording. Run from the project
+or release root with the desktop daemon idle.
 
 ```sh
 vk-evolve voxtype --candidate /path/to/voxtype recording.wav
@@ -144,10 +145,12 @@ transcription time, model load and peak VRAM. It keeps audio and transcripts
 local. The [desktop test](benchmarks/voxtype.md#measure-desktop-delivery)
 also checks the last character and idle VRAM.
 
-On one RX 6800 XT, the [VoxASR patch](patches/voxtype/voxasr.patch) cut
-median transcription time by 240 ms in both clip groups. All 11 transcripts
-matched stock. Peak VRAM fell by 189 MiB. The [results](results/voxtype-dictation.md)
-measure the optional Wayland typing change separately from recognition.
+On one RX 6800 XT, median transcription time was 240 ms lower in both
+clip groups with the patched local build than with packaged Voxtype 1.4.4.
+Peak resident VRAM was 189 MiB lower. All 11 transcripts matched. Build flags differed,
+so these [results](results/voxtype-dictation.md) cannot isolate the effect
+of the VoxASR patch. The desktop timings combine recognition, modified
+`wtype` and a 15 ms delay before typing.
 
 ## Guides & community leaderboard
 

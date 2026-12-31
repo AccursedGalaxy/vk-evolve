@@ -22,7 +22,10 @@ vk-evolve voxtype --candidate "$candidate" --pairs 3 recording.wav
 ```
 
 Both processes run through `benchmarks/safe_gpu_run.sh`. They use the
-local Whisper engine, full context and automatic language detection.
+local Whisper engine and full context. Language detection defaults to
+`auto`. Add `--language en` on an English recording to skip detection
+and test the path that always encodes the first window. Use a recording
+longer than 30 seconds with `auto` to exercise later windows.
 The benchmark checks for native Vulkan execution, samples process VRAM
 every 20 ms, and fails if text differs. It never prints transcripts.
 Use `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` for correctness runs.
@@ -95,6 +98,9 @@ python3 benchmarks/voxtype_desktop.py recording.wav --binary "$candidate" --wtyp
 ```
 
 Each run compares the terminal bytes against that daemon's transcript.
+The timer includes recognition and typing. Passing both `--binary` and
+`--wtype` changes the recognizer, typing helper and pre-typing delay
+together. To hold the helper and delay constant, pass only `--binary`.
 Use the CLI replay on the same WAV to compare recognition across builds.
 The fixture fails if delivery differs or the daemon retains VRAM.
 It sets `whisper.on_demand_loading = true` to load during recording and

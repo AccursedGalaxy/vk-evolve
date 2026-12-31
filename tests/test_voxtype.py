@@ -70,6 +70,7 @@ class ReplayTest(unittest.TestCase):
                 (["--saved", tmp], "No complete recording pairs"),
                 ([audio, "--saved", tmp], "cannot be used with"),
                 ([audio, "--pairs", "4"], "invalid value"),
+                ([audio, "--language", "bad"], "invalid value"),
             ):
                 result = subprocess.run(
                     [*cmd, *args], cwd=voxtype.ROOT, capture_output=True, text=True
@@ -83,6 +84,7 @@ class ReplayTest(unittest.TestCase):
 
         def replay(config, audio, binary):
             self.assertIn("context_window_optimization = false", config.read_text())
+            self.assertIn('language = "auto"', config.read_text())
             order.append(Path(binary).name)
             return voxtype.Run(500, 1800, audio.stem, 400)
 
@@ -100,6 +102,22 @@ class ReplayTest(unittest.TestCase):
         )
         self.assertIn("Exact matches 2/2", output.getvalue())
         self.assertNotIn("private", output.getvalue())
+
+    def test_fixed_english_applies_to_both_builds(self):
+        configs = []
+
+        def replay(config, audio, binary):
+            configs.append(config.read_text())
+            return voxtype.Run(500, 1800, "private", 400)
+
+        with (
+            patch.object(voxtype, "transcribe", replay),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            voxtype.compare([Path("clip.wav")], 1, Path("new"), "en")
+        self.assertEqual(len(configs), 2)
+        self.assertEqual(configs[0], configs[1])
+        self.assertIn('language = "en"', configs[0])
 
     def test_fail_on_punctuation_and_word_changes_without_printing_text(self):
         for candidate, words in [("Private.", 1), ("Private private", 0)]:

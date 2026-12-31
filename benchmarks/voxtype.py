@@ -185,7 +185,7 @@ def duration_s(audio):
         return duration
 
 
-def compare(clips, pairs, candidate):
+def compare(clips, pairs, candidate, language="auto"):
     binaries = {"stock": "voxtype"}
     if candidate:
         binaries["candidate"] = candidate.resolve()
@@ -200,7 +200,7 @@ def compare(clips, pairs, candidate):
             for i in range(pairs):
                 for name in binaries if (index + i) % 2 == 0 else reversed(binaries):
                     config.write_text(
-                        '[whisper]\nmodel = "large-v3-turbo"\nlanguage = "auto"\n'
+                        f'[whisper]\nmodel = "large-v3-turbo"\nlanguage = "{language}"\n'
                         "on_demand_loading = true\ncontext_window_optimization = "
                         + ("true" if name == "short" else "false")
                         + "\n"
@@ -235,6 +235,7 @@ def main():
         "--candidate", type=Path, help="compare two binaries at full context"
     )
     parser.add_argument("--pairs", type=int, choices=(1, 2, 3), default=1)
+    parser.add_argument("--language", choices=("auto", "en"), default="auto")
     args = parser.parse_args()
     if args.saved:
         clips = sorted(
@@ -263,7 +264,7 @@ def main():
     if not shutil.which("voxtype"):
         parser.error("Install Voxtype and start its daemon before replay")
     print(
-        f"Clips {len(clips)}, {min(durations):.2f}–{max(durations):.2f} s, large-v3-turbo, auto language",
+        f"Clips {len(clips)}, {min(durations):.2f}–{max(durations):.2f} s, large-v3-turbo, language {args.language}",
         flush=True,
     )
 
@@ -272,9 +273,9 @@ def main():
             for short in (True, False):
                 group = [p for p, d in zip(clips, durations) if (d <= 22.5) == short]
                 print("Up to 22.5 s" if short else "Over 22.5 s", flush=True)
-                compare(group, args.pairs, args.candidate)
+                compare(group, args.pairs, args.candidate, args.language)
         else:
-            compare(clips, args.pairs, args.candidate)
+            compare(clips, args.pairs, args.candidate, args.language)
 
 
 if __name__ == "__main__":

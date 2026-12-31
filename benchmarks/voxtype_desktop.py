@@ -14,7 +14,10 @@ import time
 import tty
 import wave
 
-import voxtype
+if __package__:
+    from . import voxtype
+else:
+    import voxtype
 
 LAB = voxtype.ROOT / "build/voxtype-lab"
 
@@ -36,38 +39,58 @@ def receive(root):
 
 @contextlib.contextmanager
 def child(command, env):
-    with subprocess.Popen(
-        command,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    ) as proc:
+    with (
+        tempfile.TemporaryFile(dir=env["XDG_RUNTIME_DIR"]) as log,
+        subprocess.Popen(
+            command,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        ) as proc,
+    ):
         try:
-            yield proc
+            yield proc, log
         finally:
             if proc.poll() is None:
                 proc.terminate()
 
 
-def wait_for(predicate, thermal, timeout=5):
+def wait_for(predicate, thermal, worker, stage, timeout=5):
+    proc, log = worker
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         voxtype.check_host(*thermal)
         if predicate():
             return
+        if proc.poll() is not None:
+            break
         time.sleep(0.015)
-    raise SystemExit("Isolated desktop timed out")
+    code = proc.poll()
+    reason = "timed out" if code is None else f"exited with status {code}"
+    # Child output can include dictated text. Only report fixed diagnostic hints.
+    tail = os.pread(log.fileno(), 65536, max(0, os.fstat(log.fileno()).st_size - 65536))
+    for marker, hint in (
+        (b"alsa lib", "Check the sample ALSA plugin and device"),
+        (b"permission denied", "Check file and device permissions"),
+        (b"no such file or directory", "Check model and executable paths"),
+        (b"failed to connect to wayland", "Check the isolated Sway socket"),
+    ):
+        if marker in tail.lower():
+            reason += f". {hint}"
+            break
+    raise SystemExit(f"{stage} {reason}")
 
 
-def measure(root, guard, binary, seconds, thermal):
+def measure(root, worker, binary, seconds, thermal):
     runtime = root / "voxtype"
+    guard, _ = worker
 
     def idle():
         state = runtime / "state"
         return state.exists() and state.read_text().strip() == "idle"
 
-    wait_for(idle, thermal)
+    wait_for(idle, thermal, worker, "Voxtype startup")
     pid = int((runtime / "pid").read_text())
     proc = Path(f"/proc/{pid}")
     children = Path(f"/proc/{guard.pid}/task/{guard.pid}/children")
@@ -84,7 +107,10 @@ def measure(root, guard, binary, seconds, thermal):
         before = voxtype.vram_mib(pid)
         signal.pidfd_send_signal(handle, signal.SIGUSR1)
         wait_for(
-            lambda: (runtime / "state").read_text().strip() == "recording", thermal
+            lambda: (runtime / "state").read_text().strip() == "recording",
+            thermal,
+            worker,
+            "Voxtype audio capture",
         )
         deadline = time.monotonic() + seconds + 0.15
         peak = 0
@@ -101,10 +127,10 @@ def measure(root, guard, binary, seconds, thermal):
             sample()
             return (root / "end").exists() and idle()
 
-        wait_for(recorded, thermal, seconds + 2)
+        wait_for(recorded, thermal, worker, "Voxtype recording", seconds + 2)
         stop = time.monotonic_ns()
         signal.pidfd_send_signal(handle, signal.SIGUSR2)
-        wait_for(delivered, thermal, 8)
+        wait_for(delivered, thermal, worker, "Voxtype delivery to Foot", 8)
         elapsed = (int((root / "end").read_text()) - stop) / 1e6
         exact = (runtime / "last-transcript").read_bytes() == (
             root / "received"
@@ -169,12 +195,17 @@ fallback_to_clipboard = false
     )
     thermal = voxtype.sensors()
     with contextlib.ExitStack() as stack:
-        stack.enter_context(child(["sway", "-c", root / "sway.conf"], env))
-        wait_for(lambda: any(p.is_socket() for p in root.glob("wayland-*")), thermal)
+        sway = stack.enter_context(child(["sway", "-c", root / "sway.conf"], env))
+        wait_for(
+            lambda: any(p.is_socket() for p in root.glob("wayland-*")),
+            thermal,
+            sway,
+            "Sway startup",
+        )
         env["WAYLAND_DISPLAY"] = str(
             next(p for p in root.glob("wayland-*") if p.is_socket())
         )
-        stack.enter_context(
+        foot = stack.enter_context(
             child(
                 [
                     "foot",
@@ -188,7 +219,7 @@ fallback_to_clipboard = false
                 env,
             )
         )
-        wait_for(lambda: (root / "ready").exists(), thermal)
+        wait_for(lambda: (root / "ready").exists(), thermal, foot, "Foot startup")
         if args.wtype:
             (root / "bin").mkdir()
             (root / "bin/wtype").symlink_to(args.wtype.resolve())
@@ -209,8 +240,8 @@ fallback_to_clipboard = false
             "local",
             "daemon",
         ]
-        guard = stack.enter_context(child(cmd, env))
-        measure(root, guard, args.binary, duration, thermal)
+        worker = stack.enter_context(child(cmd, env))
+        measure(root, worker, args.binary, duration, thermal)
 
 
 def main():

@@ -29,15 +29,16 @@ subsequent complete run.
 An isolated Sway session used software rendering and a virtual ALSA input
 that played each sample at 16 kHz. A raw-mode reader in Foot timed
 the last byte from the stop signal and compared the received text with the
-daemon transcript. Each row represents one run per build.
+daemon transcript. Each cell gives two runs in order. The second run
+repeated the test after the fixture gained startup diagnostics.
 
 | Input | Stock | Patched | Delivered text |
 | --- | ---: | ---: | --- |
-| 0.85 s prefix | 509 ms | 267 ms | Both exact |
-| 11 s sample | 979 ms | 341 ms | Both exact |
-| 27.76 s saved clip | 2,384 ms | 407 ms | Both exact |
+| 0.85 s prefix | 509 / 516 ms | 267 / 270 ms | All exact |
+| 11 s sample | 979 / 986 ms | 341 / 314 ms | All exact |
+| 27.76 s saved clip | 2,384 / 2,399 ms | 407 / 433 ms | All exact |
 
-The 83% reduction on the saved clip includes recognition and delivery.
+The 82–83% reduction on the saved clip includes recognition and delivery.
 An earlier stock trial delivered different bytes from its own transcript.
 The table uses fresh runs of both builds with the published fixture.
 

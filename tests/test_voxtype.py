@@ -1,16 +1,36 @@
 import contextlib
 import io
 import subprocess
+import sys
 import tempfile
 import unittest
 import wave
 from pathlib import Path
 from unittest.mock import patch
 
-from benchmarks import voxtype
+from benchmarks import voxtype, voxtype_desktop
 
 
 class ReplayTest(unittest.TestCase):
+    def test_desktop_startup_reports_exit_without_child_output(self):
+        command = [
+            sys.executable,
+            "-c",
+            "import sys; print('private'); sys.exit('ALSA lib private')",
+        ]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            voxtype_desktop.child(command, {"XDG_RUNTIME_DIR": tmp}) as worker,
+            patch.object(voxtype, "check_host"),
+            self.assertRaises(SystemExit) as result,
+        ):
+            voxtype_desktop.wait_for(lambda: False, (), worker, "Voxtype startup")
+        self.assertEqual(
+            str(result.exception),
+            "Voxtype startup exited with status 1. Check the sample ALSA plugin and device",
+        )
+        self.assertTrue(worker[1].closed)
+
     def test_require_complete_native_output_and_requested_validation(self):
         log = (
             "Whisper model loaded on vulkan:0 in 0.41s\n"

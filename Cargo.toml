@@ -12,7 +12,7 @@ keywords = ["vulkan", "ggml", "llama-cpp", "whisper-cpp", "gpu"]
 categories = ["command-line-utilities", "hardware-support"]
 include = [
     "/src/**", "/tests/*.rs", "/LICENSE", "/CRATE.md",
-    "/skills/vk-evolve/**", "/patches/**",
+    "/skills/vk-evolve/**", "/patches/manifest.json", "/patches/llama.cpp/**",
     "/results/leaderboard/**", "/results/llama-*", "/results/whisper-*",
 ]
 

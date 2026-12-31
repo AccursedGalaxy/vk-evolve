@@ -18,7 +18,7 @@ use std::time::Duration;
 #[command(
     name = "vk-evolve",
     version,
-    about = "Consumer-GPU Vulkan diagnostics, bottleneck profiling, and shader tuning for ggml-vulkan"
+    about = "Vulkan diagnostics, ggml-vulkan shader tuning and Voxtype dictation benchmarks"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -39,6 +39,25 @@ enum Commands {
 
     /// Run the standard llama.cpp Vulkan benchmark (or import stock llama-bench JSON)
     Bench(Box<BenchArgs>),
+
+    /// Compare local Voxtype builds on the same audio (Linux AMD, from the project or release root)
+    Voxtype {
+        /// Local Voxtype executable to compare against voxtype on PATH
+        #[arg(long)]
+        candidate: PathBuf,
+
+        /// Mono 16 kHz PCM16 WAV
+        #[arg(required_unless_present = "saved", conflicts_with = "saved")]
+        audio: Option<PathBuf>,
+
+        /// Directory of saved recording pairs
+        #[arg(long)]
+        saved: Option<PathBuf>,
+
+        /// Paired runs per clip, alternating order
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=3))]
+        pairs: u8,
+    },
 
     /// Compare saved llama-bench JSON files from the same commit, offline
     Compare {
@@ -1505,6 +1524,42 @@ fn main() -> ExitCode {
         Commands::Doctor { json } => run_doctor(json),
         Commands::Recommend(args) => run_recommend(args),
         Commands::Bench(args) => run_bench(*args),
+        Commands::Voxtype {
+            candidate,
+            audio,
+            saved,
+            pairs,
+        } => {
+            if !cfg!(target_os = "linux") {
+                eprintln!("Voxtype replay needs Linux AMD GPU memory counters.");
+                return ExitCode::FAILURE;
+            }
+            let script = Path::new("benchmarks/voxtype.py");
+            if !script.is_file() || !Path::new("benchmarks/safe_gpu_run.sh").is_file() {
+                eprintln!("Run this command from the vk-evolve project or release root.");
+                return ExitCode::FAILURE;
+            }
+            let mut cmd = Command::new("python3");
+            cmd.arg("-I")
+                .arg(script)
+                .arg("--candidate")
+                .arg(candidate)
+                .arg("--pairs")
+                .arg(pairs.to_string());
+            if let Some(dir) = saved {
+                cmd.arg("--saved").arg(dir);
+            } else {
+                cmd.arg("--").args(audio);
+            }
+            match cmd.status() {
+                Ok(status) if status.success() => ExitCode::SUCCESS,
+                Ok(_) => ExitCode::FAILURE,
+                Err(e) => {
+                    eprintln!("Could not start the Python 3 replay benchmark. {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Commands::Compare {
             stock,
             patched,

@@ -1,0 +1,162 @@
+diff --git a/crates/voxasr-core/src/whisper.rs b/crates/voxasr-core/src/whisper.rs
+index 1a4d09b..0d1270e 100644
+--- a/crates/voxasr-core/src/whisper.rs
++++ b/crates/voxasr-core/src/whisper.rs
+@@ -847,17 +847,21 @@ impl Whisper {
+             for _ in 0..self.dec.len() {
+                 cross.push(ops.buffer(arena, cap * 2 * d)?);
+             }
++            // Convolutions finish before attention. The MLP starts after attention.
++            let h = ops.buffer(arena, cap * d.max(6 * self.hp.n_mels))?;
++            let ff = ops.buffer(arena, cap * 4 * d)?;
++            let x = ops.buffer(arena, cap * 2 * d)?;
+             let p = EncPlan {
+                 arena,
+                 cap,
+-                col1: ops.buffer(arena, 2 * cap * self.hp.n_mels * 3)?,
+-                c1: ops.buffer(arena, 2 * cap * d)?,
+-                col2: ops.buffer(arena, cap * 3 * d)?,
+-                x: ops.buffer(arena, cap * d)?,
+-                h: ops.buffer(arena, cap * d)?,
+-                qkv: ops.buffer(arena, cap * 3 * d)?,
+-                att: ops.buffer(arena, cap * d)?,
+-                ff: ops.buffer(arena, cap * 4 * d)?,
++                col1: h,
++                c1: x,
++                col2: ff,
++                x,
++                h,
++                qkv: ff,
++                att: h,
++                ff,
+                 pos: ops.buffer(arena, cap * d)?,
+                 cross,
+             };
+@@ -874,13 +878,16 @@ impl Whisper {
+     pub fn plan_decoder(&self, ops: &mut dyn Ops, arena: ArenaId) -> Result<DecPlan, EngineError> {
+         let d = self.d;
+         let rows = self.hp.n_text_ctx;
++        // The query consumes h before attention writes it. The MLP runs last.
++        let h = ops.buffer(arena, rows * d)?;
++        let ff = ops.buffer(arena, rows * 4 * d)?;
+         let mut p = DecPlan {
+             cap_rows: rows,
+             x: ops.buffer(arena, rows * d)?,
+-            h: ops.buffer(arena, rows * d)?,
+-            q: ops.buffer(arena, rows * d)?,
+-            att: ops.buffer(arena, rows * d)?,
+-            ff: ops.buffer(arena, rows * 4 * d)?,
++            h,
++            q: ff,
++            att: h,
++            ff,
+             logits: ops.buffer(arena, self.hp.n_vocab + 1)?,
+             row_logits: ops.buffer(arena, self.hp.n_vocab + 1)?,
+             sets: Vec::new(),
+diff --git a/crates/voxasr-core/src/whisper_decode.rs b/crates/voxasr-core/src/whisper_decode.rs
+index e737af7..c671b98 100644
+--- a/crates/voxasr-core/src/whisper_decode.rs
++++ b/crates/voxasr-core/src/whisper_decode.rs
+@@ -869,7 +869,7 @@ pub fn full(r: &mut dyn Runner, vocab: &Vocab, dims: &Dims, st: &mut State, para
+             probs_full: true,
+         });
+     }
+-    let r_out = run(r, vocab, dims, st, &mut p, mel, seek_start, seek_end, &temperatures, &mut decoders, &mut out, par);
++    let r_out = run(r, vocab, dims, st, &mut p, mel, auto, seek_start, seek_end, &temperatures, &mut decoders, &mut out, par);
+     st.rng0 = decoders[0].rng.clone();
+     r_out?;
+     Ok(out)
+@@ -883,6 +883,7 @@ fn run(
+     st: &mut State,
+     p: &mut Params,
+     mel: &Mel,
++    detected: bool,
+     seek_start: i32,
+     seek_end: i32,
+     temperatures: &[f32],
+@@ -916,6 +917,7 @@ fn run(
+     if p.audio_ctx > dims.n_audio_ctx as i32 {
+         return Err(FullError::Failed(-5, format!("audio_ctx is larger than the maximum allowed ({} > {})", p.audio_ctx, dims.n_audio_ctx)));
+     }
++    let mut reuse_first = detected && seek_start == 0 && st.exp_n_audio_ctx == p.audio_ctx.max(0) as usize;
+     st.exp_n_audio_ctx = p.audio_ctx.max(0) as usize;
+     let n_ctx = if st.exp_n_audio_ctx > 0 { st.exp_n_audio_ctx } else { dims.n_audio_ctx };
+ 
+@@ -944,7 +946,10 @@ fn run(
+         if seek + DELTA_MIN >= seek_end {
+             break;
+         }
+-        r.encode(mel, seek as usize, n_ctx)?;
++        // Language detection left the first window's cross-attention KV intact.
++        if !std::mem::take(&mut reuse_first) {
++            r.encode(mel, seek as usize, n_ctx)?;
++        }
+         if seek > seek_start && seek + 500 >= seek_end {
+             st.prompt_past0.clear();
+             st.prompt_past1.clear();
+diff --git a/crates/voxasr-vk/src/vk.rs b/crates/voxasr-vk/src/vk.rs
+index 43401ea..5f35f12 100644
+--- a/crates/voxasr-vk/src/vk.rs
++++ b/crates/voxasr-vk/src/vk.rs
+@@ -154,11 +154,18 @@ pub struct VkLoader {
+     repacks: Vec<(u64, u64, usize)>,
+     chunks: Vec<Buffer>,
+     chunk_used: u64,
++    chunk_index: usize,
++    compact: bool,
+ }
+ 
+ impl VkLoader {
+     pub fn new(ctx: &Arc<DeviceCtx>) -> Result<VkLoader, EngineError> {
+-        Ok(VkLoader { ctx: ctx.clone(), stream: Stream::new(ctx, 64 << 20)?, addrs: Vec::new(), bulk: Vec::new(), raw_q8: Vec::new(), repacks: Vec::new(), chunks: Vec::new(), chunk_used: 0 })
++        Ok(VkLoader { ctx: ctx.clone(), stream: Stream::new(ctx, 64 << 20)?, addrs: Vec::new(), bulk: Vec::new(), raw_q8: Vec::new(), repacks: Vec::new(), chunks: Vec::new(), chunk_used: 0, chunk_index: usize::MAX, compact: false })
++    }
++
++    /// Keep small vectors together and allocate large matrices at their exact size.
++    pub fn compact_weights(&mut self) {
++        self.compact = true;
+     }
+ 
+     pub fn ctx(&self) -> &Arc<DeviceCtx> {
+@@ -250,18 +257,24 @@ impl VkLoader {
+     /// Reserve `bytes` (256-aligned) of chunk memory: (chunk index, offset).
+     fn reserve(&mut self, bytes: u64) -> Result<(usize, u64), EngineError> {
+         let need = (bytes + 255) / 256 * 256;
+-        let fits = match self.chunks.last() {
++        if self.compact && need >= 1 << 20 {
++            let index = self.chunks.len();
++            self.chunks.push(self.ctx.buffer(need, false)?);
++            return Ok((index, 0));
++        }
++        let fits = match self.chunks.get(self.chunk_index) {
+             Some(c) => self.chunk_used + need <= c.size,
+             None => false,
+         };
+         if !fits {
+-            let size = need.max(CHUNK_BYTES);
++            let size = need.max(if self.compact { 4 << 20 } else { CHUNK_BYTES });
++            self.chunk_index = self.chunks.len();
+             self.chunks.push(self.ctx.buffer(size, false)?);
+             self.chunk_used = 0;
+         }
+         let off = self.chunk_used;
+         self.chunk_used += need;
+-        Ok((self.chunks.len() - 1, off))
++        Ok((self.chunk_index, off))
+     }
+ 
+     /// Reserve `len` bytes of chunk memory and stage them, written by `fill`.
+diff --git a/crates/voxasr/src/whisper.rs b/crates/voxasr/src/whisper.rs
+index 171692d..d421001 100644
+--- a/crates/voxasr/src/whisper.rs
++++ b/crates/voxasr/src/whisper.rs
+@@ -68,6 +68,9 @@ impl Runtime {
+                 }
+                 let reserve = ctx.buffer(crate::runtime::arena_reserve(), false).ok();
+                 let mut loader = VkLoader::new(&ctx)?;
++                if h.hp.ftype == 1 && h.hp.n_audio_state == 1280 && h.hp.n_text_layer == 4 {
++                    loader.compact_weights();
++                }
+                 let def = whisper::load(&h, &src, &mut loader).map_err(Error::Model)?;
+                 if trace {
+                     eprintln!("load: weights staged {:.1} ms", ms(tl));

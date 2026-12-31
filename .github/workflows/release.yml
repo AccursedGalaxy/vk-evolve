@@ -49,7 +49,8 @@ jobs:
           cp -R patches "$dir/"
           cp -R skills/vk-evolve "$dir/skills/"
           cp results/*.patch results/*.md "$dir/results/"
-          cp benchmarks/safe_gpu_run.sh "$dir/benchmarks/"
+          cp benchmarks/safe_gpu_run.sh benchmarks/voxtype{.py,.md,_desktop.py} "$dir/benchmarks/"
+          cp -R benchmarks/voxtype "$dir/benchmarks/"
 
       - name: Package (Linux)
         if: matrix.archive == 'tar.gz'
@@ -95,6 +96,8 @@ jobs:
                   assert version == "vk-evolve " + os.environ["GITHUB_REF_NAME"].removeprefix("v")
               assert (root / "skills/vk-evolve/SKILL.md").is_file()
               assert (root / "benchmarks/safe_gpu_run.sh").is_file()
+              for file in ("voxtype.py", "voxtype.md", "voxtype_desktop.py", "voxtype/sample.c"):
+                  assert (root / "benchmarks" / file).is_file()
               for patch in root.rglob("*.patch"):
                   assert b"\r" not in patch.read_bytes(), patch
               registry = json.loads((root / "patches/manifest.json").read_text(encoding="utf-8"))

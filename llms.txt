@@ -9,6 +9,11 @@ Repository: https://github.com/AccursedGalaxy/vk-evolve
 Releases (Linux and Windows binaries): https://github.com/AccursedGalaxy/vk-evolve/releases
 Benchmark submission form: https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=benchmark-submission.yml
 
+## Voxtype dictation
+
+- [Voxtype replay and desktop setup](https://github.com/AccursedGalaxy/vk-evolve/blob/main/benchmarks/voxtype.md). Run `vk-evolve voxtype --candidate /path/to/voxtype recording.wav` from the project or release root on Linux with AMD memory counters. Native VoxASR uses its own Vulkan backend.
+- [Dictation results](https://github.com/AccursedGalaxy/vk-evolve/blob/main/results/voxtype-dictation.md). Check exact text, recognition time, delivery and idle VRAM separately. Keep recordings and transcripts local.
+
 ## Quick diagnostics (zero-CLI, stock llama.cpp / whisper.cpp)
 
 - [Troubleshooting slow llama.cpp Vulkan on AMD and Intel Arc](https://accursedgalaxy.github.io/vk-evolve/docs/troubleshooting-slow-vulkan.html): Fix 256 MiB BAR1/ReBAR limits, software fallbacks (`llvmpipe`, `Dozen`), Linux `amdgpu` clock traps, Arc A770 4K-context drops, and RDNA 3 `bf16` gaps.

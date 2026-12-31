@@ -1,0 +1,26 @@
+diff --git a/main.c b/main.c
+index dc5bd19..663a6c0 100644
+--- a/main.c
++++ b/main.c
+@@ -348,19 +348,18 @@ static void type_keycode(struct wtype *wtype, unsigned int key_code)
+ 			wtype->keyboard, 0, key_code, WL_KEYBOARD_KEY_STATE_PRESSED
+ 	);
+ 	wl_display_roundtrip(wtype->display);
+-	usleep(2000);
+ 	zwp_virtual_keyboard_v1_key(
+ 		wtype->keyboard, 0, key_code, WL_KEYBOARD_KEY_STATE_RELEASED
+ 	);
+ 	wl_display_roundtrip(wtype->display);
+-	usleep(2000);
+ }
+ 
+ static void run_text(struct wtype *wtype, struct wtype_command *cmd)
+ {
+ 	for (size_t i = 0; i < cmd->key_codes_len; i++) {
+ 		type_keycode(wtype, cmd->key_codes[i]);
+-		usleep(cmd->delay_ms * 1000);
++		if (cmd->delay_ms)
++			usleep(cmd->delay_ms * 1000);
+ 	}
+ }
+ 

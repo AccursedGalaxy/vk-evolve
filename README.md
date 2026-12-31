@@ -2,7 +2,7 @@
 
 # vk-evolve
 
-Vulkan diagnostics, bottleneck profiling, and verified compute shader patches for `ggml-vulkan` on consumer AMD Radeon, Intel Arc, and handheld or APU GPUs.
+Vulkan diagnostics, profiling and shader tuning for `ggml-vulkan`, plus [Voxtype dictation benchmarks](#voxtype-dictation) for the native VoxASR backend.
 
 [![Release](https://img.shields.io/github/v/release/AccursedGalaxy/vk-evolve?style=flat-square&color=1f6feb)](https://github.com/AccursedGalaxy/vk-evolve/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/AccursedGalaxy/vk-evolve/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/AccursedGalaxy/vk-evolve/actions/workflows/ci.yml)
@@ -129,6 +129,26 @@ Use vk-evolve (https://github.com/AccursedGalaxy/vk-evolve) to diagnose slow Vul
 
 </details>
 
+## Voxtype dictation
+
+On Linux with AMD GPU memory counters, compare the installed Voxtype with
+a local Vulkan build using the same recording. Run from the project or
+release root with the desktop daemon idle.
+
+```sh
+vk-evolve voxtype --candidate /path/to/voxtype recording.wav
+```
+
+The [replay benchmark](benchmarks/voxtype.md) checks exact text and reports
+transcription time, model load and peak VRAM. It keeps audio and transcripts
+local. The [desktop test](benchmarks/voxtype.md#measure-desktop-delivery)
+also checks the last character and idle VRAM.
+
+On one RX 6800 XT, the [VoxASR patch](patches/voxtype/voxasr.patch) cut
+median transcription time by 240 ms in both clip groups. All 11 transcripts
+matched stock. Peak VRAM fell by 189 MiB. The [results](results/voxtype-dictation.md)
+measure the optional Wayland typing change separately from recognition.
+
 ## Guides & community leaderboard
 
 **Testing a patch?** [Report a patch result](https://github.com/AccursedGalaxy/vk-evolve/issues/new?template=patch-feedback.yml) even if it runs slower or fails a check. Stock `llama.cpp` tools are enough. Maintainers can [compare saved runs offline](CONTRIBUTING.md#review-a-submission-offline) with a source build.
@@ -144,10 +164,10 @@ If you have an AMD RX 6000, RX 7000, or RX 9000 GPU, Intel Arc, Steam Deck, ROG 
 
 ## Repository layout & verification rules
 
-- `src/`: Rust CLI (`doctor`, `recommend`, `bench`, `compare`, `profile`, `eval`, `sweep`, `leaderboard`).
-- `patches/`: Machine-readable patch registry (`patches/manifest.json`) embedded in the CLI.
+- `src/`: Rust CLI (`doctor`, `recommend`, `bench`, `voxtype`, `compare`, `profile`, `eval`, `sweep`, `leaderboard`).
+- `patches/`: Embedded ggml-vulkan registry (`patches/manifest.json`) and separate experimental Voxtype patches.
 - `docs/` and `skills/`: Profiling handbook, GPU guides, GitHub Pages site, and coding-agent skill.
 - `harnesses/` and `benchmarks/`: C++ shader micro-benchmarks and guarded GPU runner (`safe_gpu_run.sh`).
 - `results/` and `notes/`: Upstream patches, benchmark reports, community leaderboard, and hardware notes.
 
-No timing counts without `validation=on`, `val_errors=0`, `non_finite=0`, and a passing CPU-reference check. Micro-benchmark gains are confirmed end-to-end in `whisper.cpp` or `llama.cpp` before being reported. Sweeps and `test-backend-ops` runs use narrow shape filters and cooldown pacing to avoid GPU power spikes.
+Shader timings require `validation=on`, `val_errors=0`, `non_finite=0`, and a passing CPU-reference check. Micro-benchmark gains are confirmed end-to-end in `whisper.cpp` or `llama.cpp` before being reported. Sweeps and `test-backend-ops` runs use narrow shape filters and cooldown pacing to avoid GPU power spikes.

@@ -98,3 +98,7 @@ jobs:
       - name: Test benchmark cleanup with sleeping workers
         if: matrix.os == 'ubuntu-latest'
         run: python3 tests/test_gpu_guard.py
+
+      - name: Check offline Voxtype replay and transcript privacy
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 -m unittest discover -s tests -p test_voxtype.py
